@@ -1,5 +1,5 @@
 # Physics check (Gate E for each jump on a multi-jump wall): can this body actually catch each jump target?
-#   cd rock_ga && nice -n 10 ../.venv/bin/python -m tools.jump_probe [route.json] [seed_run.json]
+#   cd rock_climber && nice -n 10 ../.venv/bin/python -m tools.jump_probe [route.json] [seed_run.json]
 # For each jump: start the real climber in the setter's launch stance below it (the static climb's end), allow only
 # dynos to that target, and sweep the three physical jump genes (crouch_amp, leg_speed, release_delay) over a grid,
 # once with the seed champion's other genes and once with Gate E's go-up genes. A catch = the target held 0.25 s.
@@ -23,7 +23,7 @@ from src.sim.climber import Climber
 HERE = Path(__file__).resolve().parents[1]
 ARGS = sys.argv[1:] if __name__ == "__main__" else []  # imported (e.g. by tests): the shipped wall and seed
 ROUTE = Path(ARGS[0]) if len(ARGS) > 0 else HERE / "routes" / "dyno_wall.json"
-SEED = Path(ARGS[1]) if len(ARGS) > 1 else HERE / "results" / "graded_walls" / "V3" / "V3_graded_dyno_v3.json"
+SEED = Path(ARGS[1]) if len(ARGS) > 1 else HERE / "results" / "climbers" / "jump_probe_seed.json"
 GRID = (0.0, 0.25, 0.5, 0.75, 1.0)
 GO_UP = dict(w_progress=1.0, w_distance=0.0, w_capacity=0.0, w_support=0.0, w_future=0.0, w_revisit=0.0,
              hand_pref=1.0, foot_pref=0.0, lr_bias=1.0)

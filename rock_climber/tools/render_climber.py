@@ -1,5 +1,5 @@
 # Render one saved climber's full climb on a wall as an MP4, and print what it did.
-#   cd rock_ga && ../.venv/bin/python tools/render_climber.py results/V6/V6_dyno_wall_finish_19_516.json results/V6/out.mp4
+#   cd rock_climber && ../.venv/bin/python tools/render_climber.py results/climbers/final_climber.json out.mp4
 #   optional 3rd arg: a route file (default routes/dyno_wall.json)
 # The genome length picks the controller version for a run or best-so-far checkpoint.
 import json

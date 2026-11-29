@@ -1,4 +1,4 @@
-# Real-coded GA on [0,1]^n with one seeded random.Random per run (copied from real_ga, plus batch scoring and seeds).
+# Real-coded GA on [0,1]^n with one seeded random.Random per run (copied from earlier_work/ladder_climber, plus batch scoring and seeds).
 
 
 def initialise(rng, size, n):
