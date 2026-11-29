@@ -37,7 +37,7 @@ The final wall needs three jumps. The evolved climber presses FINISH at 416.98 s
   <img src="design_docs/figures/wall_labelled.png" width="300" alt="The final wall"/>
 </p>
 
-Videos: [first jumps](rock_ga/results/graded_walls/V3/V3_verified_full_climb.mp4) · [jump 2 held, 14.5](rock_ga/results/V4/V4_dyno_wall_best_14.mp4) · [jump 3 missed by 5.3 cm](rock_ga/results/V5/V5_dyno_wall_d3_near_miss.mp4) · [first full climb, 19.5](rock_ga/results/V6/V6_dyno_wall_finish_19_516.mp4) · [the whole story](rock_ga/results/media/learning_the_dyno_wall_lessons.mp4)
+Videos: [first jumps](rock_ga/results/videos/1_first_jumps.mp4) · [jump 2 held, 14.5](rock_ga/results/videos/2_second_jump_held.mp4) · [jump 3 missed by 5.3 cm](rock_ga/results/videos/3_third_jump_near_miss.mp4) · [first full climb, 19.5](rock_ga/results/videos/4_first_full_climb.mp4) · [the whole story](rock_ga/results/videos/learning_to_climb.mp4)
 
 ## What's in each folder
 
@@ -45,7 +45,7 @@ Videos: [first jumps](rock_ga/results/graded_walls/V3/V3_verified_full_climb.mp4
 
 **`gp/`: genetic programming for symbolic regression.** Evolves expression trees that fit the points of four Nguyen benchmarks (Uy et al., 2011), with ramped half-and-half initialisation, subtree crossover and grow mutation. Run with `uv run gp/main.py`.
 
-**`real_ga/`: version 1, the ladder climber.** The first physics climber. A real-coded GA evolves 50 genes, the joint angles of one repeated reach-and-pull routine, for a stickman on a ladder. It held 10 rungs on an even ladder and beat random search, but a fixed routine cannot choose where to go next, which led to `rock_ga`. Progression videos are in `real_ga/results/`. Run with `cd real_ga && uv run python main.py`.
+**`real_ga/`: version 1, the ladder climber.** The first physics climber. A real-coded GA evolves 50 genes, the joint angles of one repeated reach-and-pull routine, for a stickman on a ladder. It held 10 rungs on an even ladder and beat random search, but a fixed routine cannot choose where to go next, which led to `rock_ga`. Its progression video is `real_ga/results/ladder_progression.mp4`. Run with `cd real_ga && uv run python main.py`.
 
 **`rock_ga/`: version 2, the rock wall (main project).** The same body on a climbing wall, choosing its own holds and jumping when it has to.
 
@@ -56,7 +56,7 @@ rock_ga/
   src/          ga, controller, body, walls, scoring (pure logic); sim, video (physics and rendering)
   routes/       the final dyno wall
   tools/        wall preview, jump probe, live progress page, climb renderer
-  results/      saved climbers and one video per stage
+  results/      videos/ (the climb, stage by stage) and climbers/ (saved genomes)
   tests/        core tests: GA operators, fitness, genome
 ```
 
@@ -68,7 +68,7 @@ rock_ga/
 uv sync && cd rock_ga
 uv run python -m unittest                                    # tests, under a second
 uv run python main.py --version 6 --evals 5000               # train, ~40 min on 8 cores
-uv run python tools/render_climber.py results/V6/V6_dyno_wall_finish_19_516.json finish.mp4
+uv run python tools/render_climber.py results/climbers/final_climber.json finish.mp4
 ```
 
 <p align="center">CS6524 Evolutionary Algorithms · Group 8 · Dylan Teehan and Edmund Phelan</p>
