@@ -12,6 +12,9 @@
 
 <p align="center"><img src="design_docs/figures/film_7.png" width="240" alt="The evolved climber reaching FINISH"/></p>
 
+Watch it learn here:
+https://drive.google.com/file/d/1_hujWHAlXw1c9g7GmVu22_kPgMhmrc2h/view?usp=drive_link
+
 ## How it works
 
 1. **Physics.** The climber is 9 rigid segments and 8 motors in Pymunk, with human joint limits. Grips rip if overloaded.
