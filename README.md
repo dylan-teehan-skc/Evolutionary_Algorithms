@@ -6,7 +6,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.12+-3776AB?style=for-the-badge&logo=python&logoColor=white" alt="Python"/>
   <img src="https://img.shields.io/badge/Pymunk-7.3-2E7D32?style=for-the-badge" alt="Pymunk"/>
-  <img src="https://img.shields.io/badge/tests-62_passing-brightgreen?style=for-the-badge" alt="Tests"/>
+  <img src="https://img.shields.io/badge/tests-passing-brightgreen?style=for-the-badge" alt="Tests"/>
   <img src="https://img.shields.io/badge/best_climb-19.5_FINISH-orange?style=for-the-badge" alt="Best climb"/>
 </p>
 
@@ -32,46 +32,35 @@ The final wall needs three jumps. The evolved climber presses FINISH at 416.98 s
 |---|---|---|---|---|---|
 | **Milestone** | straight climb | jump 1 held | jump 2 held | jump 3 held | FINISH |
 
+<p align="center">
+  <img src="design_docs/figures/start.png" width="230" alt="Start stance"/>
+  <img src="design_docs/figures/wall_labelled.png" width="300" alt="The final wall"/>
+</p>
+
 Videos: [first jumps](rock_ga/results/graded_walls/V3/V3_verified_full_climb.mp4) · [jump 2 held, 14.5](rock_ga/results/V4/V4_dyno_wall_best_14.mp4) · [jump 3 missed by 5.3 cm](rock_ga/results/V5/V5_dyno_wall_d3_near_miss.mp4) · [first full climb, 19.5](rock_ga/results/V6/V6_dyno_wall_finish_19_516.mp4) · [the whole story](rock_ga/results/media/learning_the_dyno_wall_lessons.mp4)
 
-## Benchmarks
+## What's in each folder
 
-One wall run takes about 40 minutes, too slow for 30 runs per method. So the same GA code was run on the BBOB suite (Hansen et al., 2009) through COCO (Hansen et al., 2021), measured in evaluations, not seconds.
+**`ga/`: genetic algorithm on OneMax.** Evolves bitstrings to maximise the number of 1s, with one-point crossover, bit-flip mutation and tournament or roulette selection. `main.py` runs once; `experiment.py` runs 30 seeds and writes summary statistics and CSVs. Run with `uv run ga/main.py`.
 
-**Test 1: baselines.** 10 dimensions, 100,000 evaluations, 30 seeded runs each. Median distance from the optimum (lower is better):
+**`gp/`: genetic programming for symbolic regression.** Evolves expression trees that fit the points of four Nguyen benchmarks (Uy et al., 2011), with ramped half-and-half initialisation, subtree crossover and grow mutation. Run with `uv run gp/main.py`.
 
-| Problem | GA | Hill climber | Random search |
-|---|---|---|---|
-| Sphere | **0.000026** | 0.53 | 8.4 |
-| Rosenbrock | **6.2** | 59 | 1,310 |
-| Rastrigin (rotated) | **25** | 39 | 100 |
+**`real_ga/`: version 1, the ladder climber.** The first physics climber. A real-coded GA evolves 50 genes, the joint angles of one repeated reach-and-pull routine, for a stickman on a ladder. It held 10 rungs on an even ladder and beat random search, but a fixed routine cannot choose where to go next, which led to `rock_ga`. Progression videos are in `real_ga/results/`. Run with `cd real_ga && uv run python main.py`.
 
-All differences are significant (Wilcoxon rank-sum, Holm-corrected, p < 0.001).
-
-**Test 2: published algorithms.** All 24 BBOB problems at 10⁴ × dimension evaluations. Share of targets reached (higher is better):
-
-| | Our GA | (1+1)-ES | Real-coded GA | Simple GA | Random search | CMA-ES |
-|---|---|---|---|---|---|---|
-| **2-D** | **0.60** | 0.71 | 0.47 | 0.49 | 0.34 | 0.94 |
-| **5-D** | **0.41** | 0.38 | 0.31 | 0.27 | 0.12 | 0.82 |
-
-<p align="center"><img src="rock_ga/benchmarking/figures/literature_ecdf.png" alt="Comparison with published BBOB algorithms"/></p>
-
-The GA beats both baselines and both published GAs, and is well behind CMA-ES. Its fixed mutation size stops it fine-tuning to the exact optimum.
-
-## Repository
+**`rock_ga/`: version 2, the rock wall (main project).** The same body on a climbing wall, choosing its own holds and jumping when it has to.
 
 ```
-rock_ga/        The rock-climbing GA (main project)
+rock_ga/
+  main.py       entry point: train a climber
+  config.yaml   body, physics, scoring and GA settings
   src/          ga, controller, body, walls, scoring (pure logic); sim, video (physics and rendering)
+  routes/       the final dyno wall
   tools/        wall preview, jump probe, live progress page, climb renderer
-  benchmarking/ BBOB benchmarks and the literature comparison
   results/      saved climbers and one video per stage
-  tests/        core tests: GA operators, fitness, genome, benchmarks
-real_ga/        Version 1: a 50-gene climber on a ladder
-ga/, gp/        Earlier work: GA on OneMax, GP on Nguyen symbolic regression
-design_docs/    architecture diagrams and README figures
+  tests/        core tests: GA operators, fitness, genome
 ```
+
+`design_docs/` holds the architecture diagrams and the figures in this README.
 
 ## Run it
 
@@ -80,19 +69,6 @@ uv sync && cd rock_ga
 uv run python -m unittest                                    # tests, under a second
 uv run python main.py --version 6 --evals 5000               # train, ~40 min on 8 cores
 uv run python tools/render_climber.py results/V6/V6_dyno_wall_finish_19_516.json finish.mp4
-uv run python -m benchmarking.run_bbob && uv run python -m benchmarking.analyse
-uv run python -m benchmarking.run_coco && uv run python -m benchmarking.compare_literature
 ```
-
-## References
-
-- Auger, A. (2009). Benchmarking the (1+1) evolution strategy with one-fifth success rule on the BBOB-2009 function testbed. *GECCO '09 Companion*, 2447–2452.
-- Auger, A., & Ros, R. (2009). Benchmarking the pure random search on the BBOB-2009 testbed. *GECCO '09 Companion*, 2479–2484.
-- Derrac, J., García, S., Molina, D., & Herrera, F. (2011). A practical tutorial on the use of nonparametric statistical tests... *Swarm and Evolutionary Computation*, 1(1), 3–18.
-- Hansen, N. (2009). Benchmarking a BI-population CMA-ES on the BBOB-2009 function testbed. *GECCO '09 Companion*, 2389–2396.
-- Hansen, N., Auger, A., Ros, R., Mersmann, O., Tušar, T., & Brockhoff, D. (2021). COCO: A platform for comparing continuous optimizers in a black-box setting. *Optimization Methods and Software*, 36(1), 114–144.
-- Hansen, N., Finck, S., Ros, R., & Auger, A. (2009). *Real-parameter black-box optimization benchmarking 2009: Noiseless functions definitions*. INRIA RR-6829.
-- Nicolau, M. (2009). Application of a simple binary genetic algorithm to a noiseless testbed benchmark. *GECCO '09 Companion*.
-- Tran, T.-D., & Jin, G.-G. (2010). Real-coded genetic algorithm benchmarked on noiseless black-box optimization testbed. *GECCO '10 Companion*, 1731–1738.
 
 <p align="center">CS6524 Evolutionary Algorithms · Group 8 · Dylan Teehan and Edmund Phelan</p>
