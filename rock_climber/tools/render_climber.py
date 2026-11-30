@@ -1,6 +1,6 @@
 """Render one saved climber's full climb on the dyno wall as an MP4, and print what it did.
 
-    uv run python tools/render_climber.py results/climbers/final_climber.json [out.mp4]
+    uv run python tools/render_climber.py results/climbers/best_climber.json [out.mp4]
 """
 import json
 import sys

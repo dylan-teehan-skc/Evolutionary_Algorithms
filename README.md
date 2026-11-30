@@ -5,13 +5,14 @@
 
 <p align="center"><img src="rock_climber/design/cover_picture.png" width="240" alt="The evolved climber reaching FINISH"/></p>
 <p align="center"><b><a href="https://drive.google.com/file/d/1_hujWHAlXw1c9g7GmVu22_kPgMhmrc2h/view?usp=drive_link">▶ Watch it learn to climb</a></b></p>
+<p align="center">Best climber: all 14 checkpoints and FINISH in <b>194 s</b> of the 420 s limit · <a href="rock_climber/results/videos/best_climb.mp4">▶ watch it</a></p>
 
 ## Quick start
 
 ```sh
 uv sync && cd rock_climber
 uv run python -m unittest                                                            # tests, under 1 s
-uv run python tools/render_climber.py results/climbers/final_climber.json finish.mp4  # watch the best climber
+uv run python tools/render_climber.py results/climbers/best_climber.json best.mp4     # watch the best climber
 uv run python main.py --evals 5000                                                   # train a new one, ~40 min
 ```
 
