@@ -5,8 +5,6 @@
 
 <p align="center"><img src="rock_climber/design/cover_picture.png" width="240" alt="The evolved climber reaching FINISH"/></p>
 <p align="center"><b><a href="https://drive.google.com/file/d/1_hujWHAlXw1c9g7GmVu22_kPgMhmrc2h/view?usp=drive_link">▶ Watch it learn to climb</a></b></p>
-<p align="center">Best climber: all 14 checkpoints and FINISH in <b>194 s</b> of the 420 s limit · <a href="rock_climber/results/videos/best_climb.mp4">▶ watch it</a></p>
-
 ## Quick start
 
 ```sh
