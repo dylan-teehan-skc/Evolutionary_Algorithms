@@ -1,69 +1,62 @@
-seed: 42 # same seed + same config = same run
+seed: 42
 
 body:
-  gravity: -9.81 # m/s^2
-  dt: 0.016666666666666666 # s, 1/60 control tick
-  substeps: 8 # physics steps per control tick
-  solver_iterations: 30
-  torso: {length: 0.50, mass: 4.0} # head mass included
-  upper_arm: {length: 0.32, mass: 0.35}
-  forearm: {length: 0.30, mass: 0.25}
-  thigh: {length: 0.42, mass: 0.9}
-  shin: {length: 0.40, mass: 0.5}
-  shoulder_half_width: 0.09 # m, shoulder offset from the torso axis
-  hip_half_width: 0.07
-  head_radius: 0.1 # drawn only
-  foot_radius: 0.025 # m, the only collision shape on the body
-  # (low, high) rad, angle of a segment relative to its parent. Arms point up at 0 and legs point down at 0;
-  # a positive angle turns the far end anticlockwise (an arm toward -x, a leg toward +x).
-  limits:
+  gravity_m_per_s2: -9.81
+  control_tick_seconds: 0.016666666666666666
+  physics_steps_per_tick: 8
+  physics_solver_iterations: 30
+  torso: {length_m: 0.50, mass_kg: 4.0}
+  upper_arm: {length_m: 0.32, mass_kg: 0.35}
+  forearm: {length_m: 0.30, mass_kg: 0.25}
+  thigh: {length_m: 0.42, mass_kg: 0.9}
+  shin: {length_m: 0.40, mass_kg: 0.5}
+  shoulder_offset_m: 0.09
+  hip_offset_m: 0.07
+  head_radius_m: 0.1
+  foot_radius_m: 0.025
+  # Each joint's angle to its parent segment. At 0 arms point up and legs down; positive turns the limb anticlockwise.
+  # The forearm and shin limits are angles to the torso, so a hand or foot can never fold back across the body.
+  joint_limits_rad:
     right_shoulder: [-2.9, 0.4]
     right_elbow: [0.0, 2.4]
     left_shoulder: [-0.4, 2.9]
     left_elbow: [-2.4, 0.0]
-    right_hip: [-0.25, 2.2] # mostly outward (front-view frog); a thigh crosses inward at most ~14 degrees
-    right_knee: [-2.4, 0.0] # shin folds back under the knee
+    right_hip: [-0.25, 2.2]
+    right_knee: [-2.4, 0.0]
     left_hip: [-2.2, 0.25]
     left_knee: [0.0, 2.4]
-    # forearm angle relative to the torso (0 = pointing straight up): a hand never folds down across the body
-    # from an elbow raised over the head (arms crossed overhead)
-    right_forearm: [-3.1, 1.2] # at most 1.2 rad toward the other side
+    right_forearm: [-3.1, 1.2]
     left_forearm: [-1.2, 3.1]
-    # shin angle relative to the torso (0 = hanging straight down): the foot never folds up above its knee
-    right_shin: [-0.6, 1.2] # at most 0.6 rad in under the body, 1.2 rad out to the side
+    right_shin: [-0.6, 1.2]
     left_shin: [-1.2, 0.6]
-  arm_motor_max_force: 30.0 # N*m
-  leg_motor_max_force: 45.0 # N*m, legs push the climber up
-  slack_motor_force: 3.0 # N*m, a limb being unweighted before it lets go
-  motor_max_rate: 6.0 # rad/s
-  reach_margin: 0.97 # IK never asks for more than this fraction of a limb's full length
+  arm_motor_torque_nm: 30.0
+  leg_motor_torque_nm: 45.0
+  slack_motor_torque_nm: 3.0
+  motor_max_speed_rad_per_s: 6.0
+  reach_fraction: 0.97
 
 contacts:
-  hand_tolerance: 0.04 # m, tip must be within hold radius + this to grip
-  attach_speed: 1.0 # m/s, tip must be slower than this to grip
-  hand_max_force: 400.0 # N, default hold capacity (about 5.1 x body weight)
-  saturation_substeps: 6 # consecutive substeps at max force before a hand contact breaks
-  # a fresh grip (made under catch_seconds ago, e.g. landing a dyno) may sit at max force for 24 substeps (50 ms):
-  # real hands absorb a catch over ~0.1 s. With 6 for every grip, 22/27 D2 catches ripped on impact.
-  # Old rule (all climbers up to run 8 evolved under it): checkpoints/rock_ga_before_grip_change_2026-11-28.tar.gz
-  catch_saturation_substeps: 24
-  catch_seconds: 0.1
-  max_anchor_error: 0.03 # m, a hand pulled this far from its pin has slipped off
-  cooldown: 0.3 # s after a break before that limb may grip again
+  grip_distance_m: 0.04
+  grip_max_speed_m_per_s: 1.0
+  overload_substeps_to_break: 6
+  # A fresh catch may stay overloaded longer: real hands absorb a catch over about 0.1 s.
+  overload_substeps_to_break_catch: 24
+  catch_window_seconds: 0.1
+  max_slip_m: 0.03
+  regrip_delay_seconds: 0.3
   foot_friction: 1.0
-  foot_min_normal_y: 0.5 # a foot is supported only if the ledge pushes it at most 60 degrees from straight up
+  foot_min_upward_push: 0.5
 
 episode:
-  seconds: 20.0 # simulated time limit per evaluation
-  fall_drop: 1.0 # m below the start height that ends the episode
-  hands_free_seconds: 0.5 # both hands off this long ends the episode
-  stall_seconds: 90 # no new supported height (2 cm) this long ends the episode; longest real gap seen ~35 s
+  fall_distance_m: 1.0
+  hands_free_seconds: 0.5
+  stall_seconds: 90
 
 fitness:
-  hold_seconds: 0.25 # torso must stay in a checkpoint this long, supported and slow
-  max_speed: 0.3 # m/s
-  work_ref: 400.0 # J of motor work that scores zero on the work term
-  break_ref: 3 # contact breaks that score zero on the breaks term
+  checkpoint_hold_seconds: 0.25
+  checkpoint_max_speed_m_per_s: 0.3
+  work_for_no_credit_j: 400.0
+  breaks_for_no_credit: 3
 
 ga:
   population_size: 30
@@ -71,15 +64,15 @@ ga:
   tournament_size: 3
   mutation_prob: 0.15
   mutation_sigma: 0.1
-  max_evaluations: 300 # short pilot; raise for overnight runs (e.g. 5000)
-  workers: 8 # parallel episode processes
-  patience: null # off. A number N stops a run after N generations in a row without a new best
+  max_evaluations: 300
+  workers: 8
+  patience: null
 
 video:
   width: 1080
   height: 720
   fps: 30
   pixels_per_m: 190
-  fall_seconds: 1.0
-  playback_speed: 4 # video runs this many times faster than simulated time
-  max_clips: 6 # improved generations shown: first, best, and evenly spaced between
+  fall_replay_seconds: 1.0
+  speedup: 4
+  max_clips: 6

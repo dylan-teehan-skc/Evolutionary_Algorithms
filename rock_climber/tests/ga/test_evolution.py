@@ -1,7 +1,7 @@
 import random
 import unittest
 
-from src.ga.evolution import blend, diversity, evolve, evolve_islands, initialise, migrate, mutate, random_search, tournament
+from src.ga.evolution import blend, diversity, evolve, initialise, mutate, tournament
 
 SETTINGS = {"population_size": 10, "elites": 2, "max_evaluations": 50,
             "mutation_prob": 0.2, "mutation_sigma": 0.1, "tournament_size": 3}
@@ -53,9 +53,9 @@ class OperatorTest(unittest.TestCase):
         self.assertEqual(len(pop), 20)
         self.assertTrue(all(len(g) == 23 and all(0 <= x <= 1 for x in g) for g in pop))
 
-    def test_tournament_returns_best_contestant_when_all_compete(self):
+    def test_tournament_returns_the_best_contestant(self):
         pop = [[0.1], [0.9], [0.5]]
-        self.assertEqual(tournament(random.Random(1), pop, [1.0, 3.0, 2.0], size=3, replace=False), [0.9])
+        self.assertEqual(tournament(random.Random(1), pop, [1.0, 3.0, 2.0], size=20), [0.9])
 
     def test_blend_children_are_convex_combinations(self):
         a, b = [0.0, 0.2, 1.0], [1.0, 0.6, 0.0]
@@ -104,54 +104,13 @@ class EvolveTest(unittest.TestCase):
         self.assertGreater(h[-1]["best_score"], h[0]["best_score"])
 
 
-ISLANDS = dict(SETTINGS, max_evaluations=400)
-
-
-class IslandTest(unittest.TestCase):
-    def test_migration_sends_each_islands_best_over_the_worst_of_the_next_in_a_ring(self):
-        pops = [[[0.1], [0.2]], [[0.3], [0.4]], [[0.5], [0.6]]]
-        scores = [[1, 2], [5, 3], [0, 9]]
-        new_pops, new_scores = migrate(pops, scores)
-        self.assertEqual(new_pops, [[[0.6], [0.2]], [[0.3], [0.2]], [[0.3], [0.6]]])
-        self.assertEqual(new_scores, [[9, 2], [5, 2], [5, 9]])
-        self.assertEqual(pops[0], [[0.1], [0.2]])  # inputs untouched
-
-    def test_same_seed_same_run(self):
-        self.assertEqual(evolve_islands(sphere, 5, ISLANDS, seed=2), evolve_islands(sphere, 5, ISLANDS, seed=2))
-
-    def test_reports_the_best_across_islands_and_never_loses_it(self):
-        r = evolve_islands(Counter(), 5, ISLANDS, seed=2, islands=3, migrate_every=2)
-        best = [h["best_score"] for h in r["history"]]
-        self.assertEqual(best, sorted(best))
-        self.assertEqual(r["best_score"], sphere(r["best_genome"]))
-        self.assertTrue(all(h["best_score"] == max(h["island_best"]) for h in r["history"]))
-
-    def test_islands_evolve_apart_until_the_first_migration(self):
-        # with migration never reached, each island's run is exactly a separate GA on its own seeded RNG
-        r = evolve_islands(sphere, 5, ISLANDS, seed=2, islands=2, migrate_every=10_000)
-        self.assertEqual(len(r["history"][0]["island_best"]), 2)
-        self.assertNotEqual(r["history"][-1]["island_best"][0], r["history"][-1]["island_best"][1])
-
-    def test_every_island_starts_with_the_seed_genomes(self):
-        champion = [0.7] * 5
-        r = evolve_islands(sphere, 5, ISLANDS, seed=2, islands=3, seeds=[champion])
-        self.assertEqual(r["history"][0]["island_best"], [0.0, 0.0, 0.0])
-
-    def test_budget_and_stop_work_like_evolve(self):
-        f = Counter()
-        r = evolve_islands(f, 5, dict(SETTINGS, max_evaluations=100), seed=2, islands=2)
-        self.assertGreaterEqual(f.calls, 100)
-        self.assertLess(f.calls, 100 + 2 * SETTINGS["population_size"])  # stops after the generation that crosses it
-        seen = []
-        r = evolve_islands(sphere, 5, ISLANDS, seed=2, on_generation=seen.append, stop=lambda: len(seen) >= 2)
-        self.assertEqual(len(r["history"]), 2)
-
+class DiversityTest(unittest.TestCase):
     def test_diversity_is_the_mean_gene_distance_between_genomes(self):
         self.assertEqual(diversity([[0.0, 0.0], [0.0, 0.0]]), 0.0)
         self.assertAlmostEqual(diversity([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]]), (1 + 1 + 2 ** 0.5) / 3)
 
 
-class RandomSearchTest(unittest.TestCase):
+class RunOptionsTest(unittest.TestCase):
     def test_a_batch_mapper_gives_the_same_run(self):
         def batch(f, gs):
             return [f(g) for g in list(gs)]  # stands in for a process pool's map
@@ -162,13 +121,6 @@ class RandomSearchTest(unittest.TestCase):
         result = evolve(sphere, 5, SETTINGS, seed=3, seeds=[champion])
         self.assertEqual(result["history"][0]["best_genome"], champion)
         self.assertEqual(result["history"][0]["best_score"], 0.0)
-
-    def test_same_budget_and_result_shape(self):
-        f = Counter()
-        r = random_search(f, 5, SETTINGS, seed=4)
-        self.assertEqual(f.calls, 50)
-        self.assertEqual(set(r), set(evolve(Counter(), 5, SETTINGS, seed=4)))
-        self.assertEqual(len(r["history"]), 6)
 
 
 if __name__ == "__main__":

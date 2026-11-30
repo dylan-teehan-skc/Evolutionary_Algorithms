@@ -19,7 +19,7 @@
 uv sync && cd rock_climber
 uv run python -m unittest                                                            # tests, under 1 s
 uv run python tools/render_climber.py results/climbers/final_climber.json finish.mp4  # watch the best climber
-uv run python main.py --version 6 --evals 5000                                       # train a new one, ~40 min
+uv run python main.py --evals 5000                                                   # train a new one, ~40 min
 ```
 
 ## Overview
@@ -102,7 +102,7 @@ The climber reaches FINISH at 416.98 s of 420 s. Fitness: **19.516**.
 
 | Folder | What it is |
 |---|---|
-| `rock_climber/` | **Main project.** `src/` (ga, controller, body, walls, scoring, sim, video), `routes/`, `tools/`, `results/`, `tests/` |
+| `rock_climber/` | **Main project.** `src/` (ga, controller, body, walls, scoring, sim, video), `routes/`, `tools/`, `results/`, `tests/`. Code map: [`ARCHITECTURE.md`](rock_climber/ARCHITECTURE.md) |
 | `earlier_work/ladder_climber/` | Version 1 on a ladder. Run: `cd earlier_work/ladder_climber && uv run python main.py` |
 | `earlier_work/one_max_ga/` | GA on OneMax. Run: `uv run earlier_work/one_max_ga/main.py` |
 | `earlier_work/symbolic_gp/` | GP on Nguyen symbolic regression. Run: `uv run earlier_work/symbolic_gp/main.py` |
