@@ -23,23 +23,7 @@ uv run python main.py --evals 5000                                              
 1. Can it choose its own route up a wall?
 2. Can it jump to a hold it can't reach (a "dyno")?
 3. Can it reach the top of a wall that gets harder with height?
-
-## Two versions
-
-| Version | What it did | What it taught us |
-|---|---|---|
-| **1: the ladder** (`earlier_work/ladder_climber/`) | 50 genes repeat one routine: reach, pull. Held 10 rungs. | A fixed routine can't choose. Widen the rungs and it fails. |
-| **2: the rock wall** (`rock_climber/`) | Same body, real wall. Hands and feet choose their own holds and jump when needed. | Evolution exploits the score: a hold only counts once it is held. |
-
-
-| Video | What it shows |
-|---|---|
-| [1_first_jumps](rock_climber/results/videos/1_first_jumps.mp4) | first jumps on a practice wall |
-| [2_second_jump_held](rock_climber/results/videos/2_second_jump_held.mp4) | jump 2 held, fitness 14.5 |
-| [3_third_jump_near_miss](rock_climber/results/videos/3_third_jump_near_miss.mp4) | jump 3 missed by 5.3 cm |
-| [4_first_full_climb](rock_climber/results/videos/4_first_full_climb.mp4) | first full climb, fitness 19.5 |
-| [learning_to_climb](rock_climber/results/videos/learning_to_climb.mp4) | the whole story, 6× speed |
-
+   
 ## How it works
 
 Each climber is 36 numbers. The GA scores every climber with one physics climb, keeps the 2 best, and breeds the rest.
