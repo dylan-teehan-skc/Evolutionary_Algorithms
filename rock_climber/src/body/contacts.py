@@ -8,11 +8,11 @@ FOOT_LOST = 0.06  # m a landed foot may slide from where it landed before it has
 
 def foot_point(hold, foot_radius):
     # where a foot's centre rests when standing on the hold's ledge
-    return hold["x"], hold["y"] + LEDGE_RADIUS + foot_radius
+    return hold.x, hold.y + LEDGE_RADIUS + foot_radius
 
 
 def hand_point(hold):
-    return hold["x"], hold["y"]
+    return hold.x, hold.y
 
 
 def contact_point(hold, limb, foot_radius):
@@ -22,8 +22,8 @@ def contact_point(hold, limb, foot_radius):
 
 def can_grip(tip, tip_speed, hold, c, cooling):
     # a hand grips only inside the hold patch, moving slowly, and not right after a break
-    return (hold.get("kind") != "foot" and not cooling and tip_speed <= c["attach_speed"]
-            and math.dist(tip, hand_point(hold)) <= hold["r"] + c["hand_tolerance"])
+    return (hold.kind != "foot" and not cooling and tip_speed <= c["attach_speed"]
+            and math.dist(tip, hand_point(hold)) <= hold.radius + c["hand_tolerance"])
 
 
 def saturated(force, max_force):

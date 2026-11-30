@@ -23,7 +23,7 @@ def candidates(world, style, view, attached, static, features, score):
     # hand holds out of static reach that a leg drive could bring within reach; `static` = pairs already offered
     if style.jump_willingness <= 0:
         return []
-    specs, holds = world["specs"], world["route"]["holds"]
+    specs, holds = world["specs"], world["route"].holds
     occupied = set(attached.values())
     everyone = {i: view["anchors"][i] for i in attached}
     x, y, th = view["pose"]
@@ -37,7 +37,7 @@ def candidates(world, style, view, attached, static, features, score):
                 continue
             if hid in occupied or (hand, hid) in static or view["blocked"].get((hand, hid), -1) > view["t"]:
                 continue
-            if holds[hid]["kind"] == "foot":
+            if holds[hid].kind == "foot":
                 continue
             target = hand_point(holds[hid])
             hand_pos = view["anchors"][hand] if hand in attached else view["tips"][hand]

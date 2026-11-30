@@ -1,58 +1,57 @@
+"""Fitness of one climb on the dyno wall.
+
+score = verified checkpoints + jumps caught + 2 for pressing FINISH
+        + 0.8 x partial progress to the next checkpoint + 0.19 x quality + speed credit + small shaping bonuses.
+Partial progress, quality, speed and shaping together stay under 1, so one more checkpoint or jump always wins.
+"""
 import math
+
 from src.numeric import clamp
 
-
-def flow_score(run, checkpoint_count, fastest_finish=False):
-    finish = run["finish"] or {}
-    top_time = finish.get("top_time")
-    completed = run["end"] == "top"
-    checkpoints = run["checkpoint_times"]
-    milestone = len(checkpoints) + len(finish.get("catches", []))
-    elapsed = top_time if top_time is not None else (
-        run["trace"][-1]["t"] if completed else checkpoints[-1] if checkpoints else run["seconds"])
-    quality = 0.5 * (1 - elapsed / run["seconds"]) + 0.5 * (1 - run["one_hand_seconds"] / run["seconds"])
-    if completed and fastest_finish:
-        quality = 1 - elapsed / run["seconds"]
-    tier = checkpoint_count + finish.get("jumps", 0) + 1 if completed else milestone
-    return tier + 0.99 * quality
-
-# pure fitness: F = N + 0.8 P + 0.19 Q (N verified checkpoints, P partial progress, Q quality, each P, Q in [0,1]),
-# so one more checkpoint always outweighs any amount of partial progress or efficiency
+SPEED_CREDIT = 0.5  # all speed credit together
+SHAPING_CREDIT = 0.15  # most each shaping bonus (rise after a catch, near miss of a jump) can add
+SHAPING_DISTANCE_M = 0.6  # rise or miss distance at which a shaping bonus is full or zero
 
 
 def supported(frame):
+    """At least one hand and two limbs in total are on holds."""
     placed = frame["placed"]
-    return (placed[0] is not None or placed[1] is not None) and sum(h is not None for h in placed) >= 2
+    return (placed[0] is not None or placed[1] is not None) and sum(hold is not None for hold in placed) >= 2
 
 
-def checkpoint_step(frame, checkpoints, cfg, times, since):
+def checkpoint_step(frame, checkpoints, fitness_config, times, since):
+    """Advance checkpoint verification by one trace frame; appends to `times` and returns the new hold start.
+
+    A checkpoint counts once the torso has stayed inside it, supported and slow, for hold_seconds."""
     if len(times) == len(checkpoints):
         return None
     x, y, radius = checkpoints[len(times)]
     if (math.dist(frame["torso"], (x, y)) > radius or not supported(frame)
-            or frame["speed"] > cfg["max_speed"]):
+            or frame["speed"] > fitness_config["max_speed"]):
         return None
     t = frame["t"]
     since = t if since is None else since
-    if t - since >= cfg["hold_seconds"] - 1e-9:
+    if t - since >= fitness_config["hold_seconds"] - 1e-9:
         times.append(t)
         return None
     return since
 
 
-def verified(trace, checkpoints, cfg):
+def verified(trace, checkpoints, fitness_config):
+    """Times at which each checkpoint was verified, in order."""
     times, since = [], None
     for frame in trace:
         if len(times) == len(checkpoints):
             break
-        since = checkpoint_step(frame, checkpoints, cfg, times, since)
+        since = checkpoint_step(frame, checkpoints, fitness_config, times, since)
     return times
 
 
-def finish_grip(since, frame, hold, duration):
+def finish_grip(since, frame, hold_id, duration):
+    """True once either hand has held `hold_id` for `duration`; `since` tracks when each hand took it."""
     t = frame["t"]
     for hand, placed in enumerate(frame["placed"][:2]):
-        if placed != hold:
+        if placed != hold_id:
             since[hand] = None
         elif since[hand] is None:
             since[hand] = t
@@ -60,66 +59,55 @@ def finish_grip(since, frame, hold, duration):
 
 
 def partial(trace, checkpoints, done, start):
-    # best supported approach toward the next checkpoint after the last verified one, as a fraction of the gap
-    n = len(done)
-    if n == len(checkpoints):
+    """Best supported approach toward the next unverified checkpoint, as a fraction of the gap to it."""
+    if len(done) == len(checkpoints):
         return 0.0
-    origin = start if n == 0 else checkpoints[n - 1][:2]
-    target = checkpoints[n][:2]
+    origin = start if not done else checkpoints[len(done) - 1][:2]
+    target = checkpoints[len(done)][:2]
     gap = math.dist(origin, target)
     after = done[-1] if done else -1.0
-    best = gap
-    for f in trace:
-        if f["t"] >= after and supported(f):
-            best = min(best, math.dist(f["torso"], target))
-    return clamp((gap - best) / gap, 0.0, 1.0) if gap > 0 else 0.0
+    closest = gap
+    for frame in trace:
+        if frame["t"] >= after and supported(frame):
+            closest = min(closest, math.dist(frame["torso"], target))
+    return clamp((gap - closest) / gap, 0.0, 1.0) if gap > 0 else 0.0
 
 
-def quality(run, checkpoints, cfg, done):
-    # efficiency of a climb that got somewhere and did not fall: low motor work, few broken grips, quick finish
+def quality(run, fitness_config, done):
+    """Efficiency of a climb that got somewhere without falling: low motor work, few broken grips, an early catch."""
     if not done or run["end"] == "fall":
         return 0.0
-    work = 1 - min(1.0, run["work"] / cfg["work_ref"])
-    breaks = 1 - min(1.0, run["breaks"] / cfg["break_ref"])
-    finish = 1 - done[-1] / run["seconds"] if len(done) == len(checkpoints) else 0.0
-    if run.get("finish") is not None:
-        caught = run["finish"].get("top_time") or (_catches(run["finish"]) or [None])[-1]
-        finish = 0.0 if caught is None else 1 - caught / run["seconds"]
-    return (work + breaks + finish) / 3
-
-
-def score(run, checkpoints, cfg):
-    trace = run["trace"]
-    if run["end"] == "non_finite" or not trace:
-        return 0.0
-    done = verified(trace, checkpoints, cfg)
-    p = partial(trace, checkpoints, done, trace[0]["torso"])
-    finish = run.get("finish")
-    bonus = 0.0
-    if finish is not None:
-        # +1 per jump caught, +2 for the top (FINISH); under 0.3 of shaping between them, so a catch always wins
-        caught = len(_catches(finish))
-        bonus = caught
-        if caught:
-            bonus += 0.15 * min(1.0, finish.get("supported_rise_after_catch", 0.0) / 0.6)
-        if finish.get("top_time") is not None:
-            bonus += 2.0
-        elif caught < finish.get("jumps", 1) and finish.get("closest") is not None:
-            bonus += 0.15 * max(0.0, 1 - finish["closest"] / 0.6)
-    return len(done) + 0.8 * p + 0.19 * quality(run, checkpoints, cfg, done) + bonus + speed(run, checkpoints, done)
-
-
-SPEED = 0.5  # all speed credit together; under one checkpoint, so progress always outweighs pace
+    work = 1 - min(1.0, run["work"] / fitness_config["work_ref"])
+    breaks = 1 - min(1.0, run["breaks"] / fitness_config["break_ref"])
+    jumps = run["finish"]
+    last_success = jumps["top_time"] or (jumps["catches"] or [None])[-1]
+    early = 0.0 if last_success is None else 1 - last_success / run["seconds"]
+    return (work + breaks + early) / 3
 
 
 def speed(run, checkpoints, done):
-    # each verified checkpoint earns a share for how early it was verified: the same climb done faster scores higher,
-    # and one more checkpoint never lowers it (shares only add). The genome is shared by the whole wall, so without
-    # this evolution traded a slow start for progress higher up until the time limit blocked further progress.
-    return SPEED * sum(1 - t / run["seconds"] for t in done) / len(checkpoints)
+    """Each verified checkpoint earns a share for how early it was verified, so the same climb done faster scores more."""
+    return SPEED_CREDIT * sum(1 - t / run["seconds"] for t in done) / len(checkpoints)
 
 
-def _catches(finish):
-    # catch times of the jumps; runs saved before multi-jump walls only stored the one catch as "time"
-    return finish.get("catches", [] if finish.get("time") is None else [finish["time"]])
+def jump_bonus(jumps):
+    """+1 per jump caught and +2 for pressing FINISH, plus shaping for rising after a catch or nearly catching."""
+    caught = len(jumps["catches"])
+    bonus = caught
+    if caught:
+        bonus += SHAPING_CREDIT * min(1.0, jumps["supported_rise_after_catch"] / SHAPING_DISTANCE_M)
+    if jumps["top_time"] is not None:
+        bonus += 2.0
+    elif caught < jumps["jumps"] and jumps["closest"] is not None:
+        bonus += SHAPING_CREDIT * max(0.0, 1 - jumps["closest"] / SHAPING_DISTANCE_M)
+    return bonus
 
+
+def score(run, checkpoints, fitness_config):
+    trace = run["trace"]
+    if run["end"] == "non_finite" or not trace:
+        return 0.0
+    done = verified(trace, checkpoints, fitness_config)
+    progress = partial(trace, checkpoints, done, trace[0]["torso"])
+    return (len(done) + 0.8 * progress + 0.19 * quality(run, fitness_config, done) + jump_bonus(run["finish"])
+            + speed(run, checkpoints, done))

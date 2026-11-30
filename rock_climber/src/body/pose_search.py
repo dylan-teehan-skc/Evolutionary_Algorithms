@@ -41,12 +41,12 @@ def search(specs, targets, prefer, radius=0.4, step=0.05, *, solve=None):
 
 def targets(route, holds_by_limb, foot_radius):
     # {limb: point} where each limb's tip sits on its hold: hands on the hold, feet resting on its ledge
-    return {i: contact_point(route["holds"][h], i, foot_radius) for i, h in holds_by_limb.items() if h is not None}
+    return {i: contact_point(route.holds[h], i, foot_radius) for i, h in holds_by_limb.items() if h is not None}
 
 
 def start_pose(specs, route, foot_radius):
     # torso placed over the start holds, between hands and feet
-    pts = targets(route, dict(enumerate(route["start"])), foot_radius)
+    pts = targets(route, dict(enumerate(route.start)), foot_radius)
     cx = sum(p[0] for p in pts.values()) / 4
     cy = (pts[0][1] + pts[1][1] + pts[2][1] + pts[3][1]) / 4
     return search(specs, pts, (cx, cy, 0.0), radius=0.6)

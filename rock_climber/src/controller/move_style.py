@@ -11,7 +11,7 @@ NONE = {"hold_size": 0.0, "crossing": 0.0, "extension": 0.0}  # features of a re
 
 def features(world, view, limb, hold, target, pose, supports):
     specs = world["specs"]
-    f = {"hold_size": clamp((hold["r"] - 0.03) / 0.04, 0.0, 1.0)}
+    f = {"hold_size": clamp((hold.radius - 0.03) / 0.04, 0.0, 1.0)}
     partner = limb ^ 1  # right hand <-> left hand, right foot <-> left foot
     if partner in supports:
         px = view["anchors"][partner][0]
@@ -34,7 +34,7 @@ def flag(style, world, obs, sp, hold, q):
     if style.free_leg_counterbalance <= 0:
         return q
     q = list(q)
-    away = -1 if hold["x"] >= sp[0] else 1
+    away = -1 if hold.x >= sp[0] else 1
     for i in (2, 3):
         if obs["placed"][i] is None:
             spec = world["specs"][i]

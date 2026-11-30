@@ -1,8 +1,4 @@
-"""The genome: one number in [0, 1] per gene, mapped linearly onto that gene's physical range.
-
-Each version appends genes to the previous one, so an older champion still decodes in a newer version:
-a gene it does not have takes its `neutral` value, which reproduces the older behaviour.
-"""
+"""The genome: 36 numbers in [0, 1], one per gene, each mapped linearly onto that gene's physical range."""
 from dataclasses import dataclass, make_dataclass
 
 
@@ -12,7 +8,6 @@ class Gene:
     low: float
     high: float
     meaning: str
-    neutral: float | None = None
 
 
 MOVE_WEIGHTS = [  # decode() rescales these six so they sum to one
@@ -46,65 +41,50 @@ TIMING = [
     Gene("reach_timeout_seconds", 0.3, 1.5, "time a reach may take before it counts as missed"),
 ]
 MOVE_PREFERENCES = [
-    Gene("big_hold_weight", 0, 1, "prefer big holds", neutral=0.0),
-    Gene("crossing_penalty", 0, 1, "avoid crossing a limb over its partner", neutral=0.0),
-    Gene("straight_arm_bonus", 0, 1, "prefer stances where the supporting arms hang straight", neutral=0.0),
-    Gene("free_leg_counterbalance", 0, 1, "how far a free leg swings out opposite a hand reach", neutral=0.0),
+    Gene("big_hold_weight", 0, 1, "prefer big holds"),
+    Gene("crossing_penalty", 0, 1, "avoid crossing a limb over its partner"),
+    Gene("straight_arm_bonus", 0, 1, "prefer stances where the supporting arms hang straight"),
+    Gene("free_leg_counterbalance", 0, 1, "how far a free leg swings out opposite a hand reach"),
 ]
 PACE = [
-    Gene("settle_seconds", 0.1, 0.6, "wait after each move before choosing the next", neutral=0.3),
-    Gene("torso_speed_scale", 0.3, 1.0, "how fast the torso glides between poses", neutral=0.6),
+    Gene("settle_seconds", 0.1, 0.6, "wait after each move before choosing the next"),
+    Gene("torso_speed_scale", 0.3, 1.0, "how fast the torso glides between poses"),
     Gene("release_below_load_fraction", 0.3, 0.9, "a limb lets go only once it carries less than this "
-                                                  "fraction of body weight", neutral=0.6),
+                                                  "fraction of body weight"),
 ]
 JUMP = [
-    Gene("jump_willingness", 0, 1, "0 never jumps; higher makes jump moves score better", neutral=0.0),
-    Gene("jump_crouch_m", 0, 0.15, "how far the torso drops below the launch pose before a jump", neutral=0.0),
-    Gene("jump_leg_speed", 0.3, 1.0, "leg drive speed as a fraction of full speed", neutral=0.6),
-    Gene("jump_release_delay_seconds", 0, 0.3, "wait after the leg drive starts before the hand lets go",
-         neutral=0.0),
+    Gene("jump_willingness", 0, 1, "0 never jumps; higher makes jump moves score better"),
+    Gene("jump_crouch_m", 0, 0.15, "how far the torso drops below the launch pose before a jump"),
+    Gene("jump_leg_speed", 0.3, 1.0, "leg drive speed as a fraction of full speed"),
+    Gene("jump_release_delay_seconds", 0, 0.3, "wait after the leg drive starts before the hand lets go"),
 ]
 REVISIT_CAP = [
-    Gene("revisit_penalty_cap", 1, 10, "how high the revisit penalty may grow", neutral=1.0),
+    Gene("revisit_penalty_cap", 1, 10, "how high the revisit penalty may grow"),
 ]
 FINAL_JUMP_SETUP = [
     Gene("final_jump_foot_bonus_cut", 0, 1, "fraction of the foot move bonus dropped while setting up the "
-                                            "final jump", neutral=0.0),
+                                            "final jump"),
 ]
 FINAL_JUMP_TUNING = [
-    Gene("final_jump_crouch_offset_m", -0.15, 0.15, "added to jump_crouch_m for the final jump", neutral=0.0),
-    Gene("final_jump_leg_speed_offset", -0.7, 0.7, "added to jump_leg_speed for the final jump", neutral=0.0),
-    Gene("final_jump_release_offset_seconds", -0.3, 0.3, "added to jump_release_delay_seconds for the final jump",
-         neutral=0.0),
+    Gene("final_jump_crouch_offset_m", -0.15, 0.15, "added to jump_crouch_m for the final jump"),
+    Gene("final_jump_leg_speed_offset", -0.7, 0.7, "added to jump_leg_speed for the final jump"),
+    Gene("final_jump_release_offset_seconds", -0.3, 0.3, "added to jump_release_delay_seconds for the final jump"),
 ]
 
-_VERSION_ADDS = [MOVE_WEIGHTS + MOVE_BONUSES + BODY_POSITION + SERVO_GAINS + TIMING, MOVE_PREFERENCES + PACE, JUMP,
-                 REVISIT_CAP, FINAL_JUMP_SETUP, FINAL_JUMP_TUNING]
-GENOME_VERSIONS = {version: sum(_VERSION_ADDS[:version], []) for version in range(1, len(_VERSION_ADDS) + 1)}
-GENOME_LENGTH = {version: len(genes) for version, genes in GENOME_VERSIONS.items()}
-ALL_GENES = GENOME_VERSIONS[max(GENOME_VERSIONS)]
+GENES = (MOVE_WEIGHTS + MOVE_BONUSES + BODY_POSITION + SERVO_GAINS + TIMING + MOVE_PREFERENCES + PACE + JUMP
+         + REVISIT_CAP + FINAL_JUMP_SETUP + FINAL_JUMP_TUNING)
 MOVE_WEIGHT_NAMES = tuple(gene.name for gene in MOVE_WEIGHTS)
 
-ClimbingStyle = make_dataclass("ClimbingStyle", [gene.name for gene in ALL_GENES] + ["version"],
-                               frozen=True, slots=True, module=__name__)
-ClimbingStyle.__doc__ = "A decoded genome: every gene in its physical units, plus the genome version."
+ClimbingStyle = make_dataclass("ClimbingStyle", [gene.name for gene in GENES], frozen=True, slots=True, module=__name__)
+ClimbingStyle.__doc__ = "A decoded genome: every gene in its physical units."
 
 
-def decode(genes):
-    """Map a genome of any version onto a ClimbingStyle."""
-    version = next((version for version, length in GENOME_LENGTH.items() if length == len(genes)), None)
-    if version is None:
-        raise ValueError(f"{len(genes)} genes matches no version {GENOME_LENGTH}")
-    values = {gene.name: gene.neutral for gene in ALL_GENES}
-    for value, gene in zip(genes, GENOME_VERSIONS[version]):
-        values[gene.name] = (1 - value) * gene.low + value * gene.high  # exact at both ends
+def decode(genome):
+    """Map a genome onto a ClimbingStyle."""
+    if len(genome) != len(GENES):
+        raise ValueError(f"a genome has {len(GENES)} genes, got {len(genome)}")
+    values = {gene.name: (1 - value) * gene.low + value * gene.high for value, gene in zip(genome, GENES)}
     total = sum(values[name] for name in MOVE_WEIGHT_NAMES)
     for name in MOVE_WEIGHT_NAMES:
         values[name] = values[name] / total if total > 0 else 1 / len(MOVE_WEIGHT_NAMES)
-    return ClimbingStyle(**values, version=version)
-
-
-def extend(genes, version):
-    """Pad a genome to a later version with the genes that reproduce its behaviour (to float round-off)."""
-    padding = GENOME_VERSIONS[version][len(genes):]
-    return list(genes) + [(gene.neutral - gene.low) / (gene.high - gene.low) for gene in padding]
+    return ClimbingStyle(**values)

@@ -24,7 +24,7 @@ class Climber:
         pose = start_pose(self.specs, route, body["foot_radius"])
         if pose is None:
             raise ValueError(f"route {route['name']}: no torso pose reaches all four start holds")
-        q = angles_for(self.specs, targets(route, dict(enumerate(route["start"])), body["foot_radius"]), pose)
+        q = angles_for(self.specs, targets(route, dict(enumerate(route.start)), body["foot_radius"]), pose)
 
         space = pymunk.Space()
         space.gravity = (0, body["gravity"])
@@ -69,12 +69,12 @@ class Climber:
                 self._feet[foot] = i
 
         self._ledges = {}
-        for hold in route["holds"].values():
-            ledge = pymunk.Segment(space.static_body, (hold["x"] - hold["r"], hold["y"]),
-                                   (hold["x"] + hold["r"], hold["y"]), LEDGE_RADIUS)
+        for hold in route.holds.values():
+            ledge = pymunk.Segment(space.static_body, (hold.x - hold.radius, hold.y),
+                                   (hold.x + hold.radius, hold.y), LEDGE_RADIUS)
             ledge.collision_type, ledge.filter, ledge.friction = LEDGE, LEDGE_FILTER, 1.0
             space.add(ledge)
-            self._ledges[ledge] = hold["id"]
+            self._ledges[ledge] = hold.id
         space.on_collision(FOOT, LEDGE, pre_solve=self._pre_solve, post_solve=self._post_solve)
 
         self.ticks, self.work, self.events = 0, 0.0, []
@@ -84,7 +84,7 @@ class Climber:
         self.landed = [None] * 4  # where a foot first stood on its ledge since it was placed (its anchor)
         self.foot_seen = [-99, -99, -99, -99]  # last tick each foot was pushed by its ledge
         self.foot_force, self.hand_force = [0.0] * 4, [0.0, 0.0]
-        for i, h in enumerate(route["start"]):
+        for i, h in enumerate(route.start):
             if i < 2:
                 self._pin(i, h, since=-math.inf)  # start holds are settled grips, not catches
             else:
@@ -95,7 +95,7 @@ class Climber:
     def _pin(self, i, hid, since=None):
         tip = self.tip(i)
         joint = pymunk.PivotJoint(self.space.static_body, self.limbs[i][1], tip)
-        joint.max_force = self.route["holds"][hid]["capacity"]
+        joint.max_force = self.route.holds[hid].capacity
         self.space.add(joint)
         self.pins[i] = [joint, hid, tip, 0, self.t if since is None else since]
 
@@ -103,7 +103,7 @@ class Climber:
         # a hand asks to grip a hold; returns True if the pin was made
         if self.pins[i] is not None:
             return False
-        hold = self.route["holds"][hid]
+        hold = self.route.holds[hid]
         if not can_grip(self.tip(i), self.tip_speed(i), hold, self.c, self.t < self.cool_until[i]):
             return False
         self._pin(i, hid)

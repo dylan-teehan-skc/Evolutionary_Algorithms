@@ -53,7 +53,7 @@ def _blob(rng, cx, cy, r):
 
 def _button(s, cam, h):
     # the FINISH button: red push button on a dark plate, labelled
-    c, r = cam.px((h["x"], h["y"])), cam.m(h["r"])
+    c, r = cam.px((h.x, h.y)), cam.m(h.radius)
     plate = pygame.Rect(0, 0, int(r * 3.4), int(r * 3.4))
     plate.center = c
     pygame.draw.rect(s, (40, 40, 46), plate.move(3, 4), border_radius=6)
@@ -68,9 +68,9 @@ class Wall:
     # static drawing of the wall and route, rebuilt cheaply every frame from fixed seeds
     def __init__(self, route, v, seed=7):
         self.route, self.v = route, v
-        self.top = max(h["y"] for h in route["holds"].values()) + 0.8
+        self.top = max(h.y for h in route.holds.values()) + 0.8
         rng = random.Random(seed)
-        self.looks = {hid: (rng.choice(HOLD_COLOURS), rng.random()) for hid in sorted(route["holds"])}
+        self.looks = {hid: (rng.choice(HOLD_COLOURS), rng.random()) for hid in sorted(route.holds)}
 
     def draw(self, s, cam):
         s.fill(WALL)
@@ -84,17 +84,17 @@ class Wall:
                 pygame.draw.circle(s, DOT, cam.px((i * DOT_PITCH + (DOT_PITCH / 2 if j % 2 else 0), j * DOT_PITCH)), 2)
         for x in ROPES:
             pygame.draw.line(s, ROPE, cam.px((x, max(0.0, lo))), cam.px((x, hi)), 3)
-        for h in self.route["holds"].values():
-            if h["kind"] == "button":
+        for h in self.route.holds.values():
+            if h.kind == "button":
                 _button(s, cam, h)
                 continue
-            if h["kind"] == "foot":  # foot-only chip: small and grey, so hand holds and gaps read clearly
-                c = cam.px((h["x"], h["y"]))
+            if h.kind == "foot":  # foot-only chip: small and grey, so hand holds and gaps read clearly
+                c = cam.px((h.x, h.y))
                 pygame.draw.ellipse(s, (95, 98, 108), pygame.Rect(c[0] - cam.m(0.04), c[1] - cam.m(0.02), cam.m(0.08), cam.m(0.04)))
                 continue
-            colour, shape = self.looks[h["id"]]
-            c = cam.px((h["x"], h["y"]))
-            pts = _blob(random.Random(shape), c[0], c[1], cam.m(h["r"] * 1.6))
+            colour, shape = self.looks[h.id]
+            c = cam.px((h.x, h.y))
+            pts = _blob(random.Random(shape), c[0], c[1], cam.m(h.radius * 1.6))
             pygame.draw.polygon(s, _shade(colour, 0.6), [(a + 3, b + 4) for a, b in pts])  # shadow
             pygame.draw.polygon(s, colour, pts)
             pygame.draw.polygon(s, _shade(colour, 0.75), pts, 2)

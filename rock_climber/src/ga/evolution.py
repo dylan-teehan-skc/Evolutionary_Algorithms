@@ -1,228 +1,176 @@
-# Real-coded GA on [0,1]^n with one seeded random.Random per run (copied from earlier_work/ladder_climber, plus batch scoring and seeds).
+"""Real-coded genetic algorithm on genomes in [0, 1]^n, plus the random-search and hill-climber baselines.
+
+Every run uses one seeded random.Random, so the same seed and settings always give the same run.
+`settings` holds population_size, elites, tournament_size, mutation_prob, mutation_sigma, max_evaluations
+and optionally patience (stop after that many generations without a new best).
+"""
+import random
 
 
-def initialise(rng, size, n):
-    return [[rng.random() for _ in range(n)] for _ in range(size)]
+def initialise(rng, size, gene_count):
+    return [[rng.random() for _ in range(gene_count)] for _ in range(size)]
 
 
 def tournament(rng, population, scores, size, replace=True):
-    picks = rng.choices(range(len(population)), k=size) if replace else rng.sample(range(len(population)), size)
-    return population[max(picks, key=lambda i: scores[i])]
+    contestants = rng.choices(range(len(population)), k=size) if replace else rng.sample(range(len(population)), size)
+    return population[max(contestants, key=lambda i: scores[i])]
 
 
-def blend(rng, a, b):
-    # arithmetic crossover: one weight per gene, children mirror each other
-    c, d = [], []
-    for x, y in zip(a, b):
-        w = rng.random()
-        c.append(w * x + (1 - w) * y)
-        d.append((1 - w) * x + w * y)
-    return c, d
+def blend(rng, parent_a, parent_b):
+    """Arithmetic crossover: one random weight per gene; the two children mirror each other."""
+    child_a, child_b = [], []
+    for gene_a, gene_b in zip(parent_a, parent_b):
+        weight = rng.random()
+        child_a.append(weight * gene_a + (1 - weight) * gene_b)
+        child_b.append((1 - weight) * gene_a + weight * gene_b)
+    return child_a, child_b
 
 
 def mutate(rng, genome, prob, sigma):
-    return [min(1.0, max(0.0, x + rng.gauss(0, sigma))) if rng.random() < prob else x for x in genome]
-
-
-def _breed(rng, population, scores, s, room, pick=None):
-    # one generation: the elites carry over with their scores, then tournament + blend + mutation children
-    # (at most `room`, the budget left). pick(rng) -> parent replaces the tournament (evolve_qd)
-    pick = pick or (lambda r: tournament(r, population, scores, s["tournament_size"]))
-    ranked = sorted(range(len(population)), key=lambda i: scores[i], reverse=True)
-    elites = [population[i] for i in ranked[:s["elites"]]]
-    children = []
-    want = min(s["population_size"] - len(elites), room)
-    while len(children) < want:
-        a, b = pick(rng), pick(rng)
-        for c in blend(rng, a, b):
-            children.append(mutate(rng, c, s["mutation_prob"], s["mutation_sigma"]))
-    return elites, [scores[i] for i in ranked[:s["elites"]]], children[:want]
+    return [min(1.0, max(0.0, gene + rng.gauss(0, sigma))) if rng.random() < prob else gene for gene in genome]
 
 
 def diversity(population):
-    # mean Euclidean distance between every pair of genomes: how spread out the search still is
+    """Mean Euclidean distance between every pair of genomes: how spread out the search still is."""
     pairs = [(a, b) for i, a in enumerate(population) for b in population[i + 1:]]
     return sum(sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5 for a, b in pairs) / max(1, len(pairs))
 
 
-def _record(history, population, scores, used, **extra):
+def insert(archive, genome, score, cell):
+    """MAP-Elites archive {cell: (score, genome)}: keep the genome if its cell is new or it beats the cell's best."""
+    if cell in archive and archive[cell][0] >= score:
+        return False
+    archive[cell] = (score, list(genome))
+    return True
+
+
+class ScoreCache:
+    """Scores genomes in batches; a genome scored before is not evaluated again and costs no budget.
+
+    With an archive, `evaluate` returns (score, cell) and every scored genome is offered to the archive."""
+
+    def __init__(self, evaluate, mapper, archive=None):
+        self.evaluate, self.mapper, self.archive, self.scores = evaluate, mapper, archive, {}
+
+    def __len__(self):
+        return len(self.scores)
+
+    def score(self, genomes):
+        new = list(dict.fromkeys(tuple(genome) for genome in genomes if tuple(genome) not in self.scores))
+        for key, result in zip(new, self.mapper(self.evaluate, [list(genome) for genome in new])):
+            if self.archive is None:
+                self.scores[key] = result
+            else:
+                self.scores[key] = result[0]
+                insert(self.archive, key, result[0], result[1])
+        return [self.scores[tuple(genome)] for genome in genomes]
+
+
+def _first_generation(rng, settings, gene_count, seeds):
+    population = initialise(rng, min(settings["population_size"], settings["max_evaluations"]), gene_count)
+    for i, genome in enumerate(list(seeds)[:len(population)]):
+        population[i] = list(genome)
+    return population
+
+
+def _next_generation(rng, population, scores, settings, room, pick_parent):
+    """Elites carry over with their scores; the rest are tournament + blend + mutation children (at most `room`)."""
+    ranked = sorted(range(len(population)), key=lambda i: scores[i], reverse=True)
+    elites = [population[i] for i in ranked[:settings["elites"]]]
+    wanted = min(settings["population_size"] - len(elites), room)
+    children = []
+    while len(children) < wanted:
+        parent_a, parent_b = pick_parent(rng), pick_parent(rng)
+        for child in blend(rng, parent_a, parent_b):
+            children.append(mutate(rng, child, settings["mutation_prob"], settings["mutation_sigma"]))
+    return elites, [scores[i] for i in ranked[:settings["elites"]]], children[:wanted]
+
+
+def _record(history, population, scores, evaluations, **extra):
     best = max(range(len(population)), key=lambda i: scores[i])
     history.append({"gen": len(history), "best_score": scores[best], "best_genome": list(population[best]),
-                    "evaluations": used, "diversity": diversity(population), **extra})
+                    "evaluations": evaluations, "diversity": diversity(population), **extra})
 
 
-def _result(history, used):
+def _result(history, evaluations):
     last = history[-1]
     return {"best_genome": last["best_genome"], "best_score": last["best_score"], "history": history,
-            "evaluations": used}
+            "evaluations": evaluations}
 
 
-def evolve(evaluate, n, s, seed, mapper=map, seeds=(), on_generation=None, stop=None):
-    # every evaluate call is a budget unit; elites keep their scores and are never re-evaluated.
-    # mapper(evaluate, genomes) scores a batch (a process pool's map runs it in parallel);
-    # seeds replace the first random genomes of generation 0 (e.g. a previous version's champion)
-    import random
+def evolve(evaluate, gene_count, settings, seed, mapper=map, seeds=(), on_generation=None, stop=None,
+           archive_share=None):
+    """Run the GA until the budget is spent, `patience` runs out, or stop() returns True.
+
+    mapper(evaluate, genomes) scores one batch (a process pool's map runs it in parallel). Seed genomes replace the
+    first random genomes of generation 0. With archive_share, evaluate returns (score, cell) and that share of
+    parents comes from a MAP-Elites archive, so stepping-stone climbers keep breeding."""
     rng = random.Random(seed)
-    budget = s["max_evaluations"]
-    population = initialise(rng, min(s["population_size"], budget), n)
-    for i, g in enumerate(list(seeds)[:len(population)]):
-        population[i] = list(g)
-    cache = {}
+    archive = None if archive_share is None else {}
+    cache = ScoreCache(evaluate, mapper, archive)
+    population = _first_generation(rng, settings, gene_count, seeds)
+    scores = cache.score(population)
+    history = []
 
-    def score_all(gs):
-        # a genome scored before reuses its score and costs no budget
-        todo = list(dict.fromkeys(tuple(g) for g in gs if tuple(g) not in cache))
-        for key, value in zip(todo, mapper(evaluate, [list(k) for k in todo])):
-            cache[key] = value
-        return [cache[tuple(g)] for g in gs]
-
-    scores = score_all(population)
-    used, history = len(cache), []
-    _record(history, population, scores, used)
-    if on_generation:
-        on_generation(history[-1])
-    patience, stale = s.get("patience"), 0  # early stop: this many generations in a row without a new best
-    # stop(): asked once per generation; True ends the run there (elites keep the best so far)
-    while used < budget and not (patience and stale >= patience) and not (stop and stop()):
-        next_pop, next_scores, children = _breed(rng, population, scores, s, budget - used)
-        next_pop += children
-        next_scores += score_all(children)
-        used = len(cache)
-        population, scores = next_pop, next_scores
-        _record(history, population, scores, used)
-        stale = 0 if history[-1]["best_score"] > history[-2]["best_score"] else stale + 1
-        if on_generation:
-            on_generation(history[-1])
-    return _result(history, used)
-
-
-def migrate(populations, scores):
-    # ring migration: each island's best (with its score) replaces the worst genome on the next island
-    pops, scs = [list(p) for p in populations], [list(x) for x in scores]
-    best = [max(range(len(x)), key=x.__getitem__) for x in scores]
-    for i in range(len(pops)):
-        j = (i + 1) % len(pops)
-        worst = min(range(len(scores[j])), key=scores[j].__getitem__)
-        pops[j][worst], scs[j][worst] = populations[i][best[i]], scores[i][best[i]]
-    return pops, scs
-
-
-def evolve_islands(evaluate, n, s, seed, islands=4, migrate_every=20, mapper=map, seeds=(), on_generation=None,
-                   stop=None):
-    # island model (Whitley et al.): `islands` populations of s["population_size"], each with its own seeded RNG,
-    # evolve apart and swap their best every `migrate_every` generations. All islands' children are scored in one
-    # mapper batch so every worker stays busy. Every island starts with the seeds. The run ends after the generation
-    # in which the budget is reached (may overshoot by under one generation). History = best across islands.
-    import random
-    rngs = [random.Random(seed * 1000 + i) for i in range(islands)]
-    pops = [initialise(rng, s["population_size"], n) for rng in rngs]
-    for pop in pops:
-        for i, g in enumerate(list(seeds)[:len(pop)]):
-            pop[i] = list(g)
-    cache = {}
-
-    def score_all(gs):
-        todo = list(dict.fromkeys(tuple(g) for g in gs if tuple(g) not in cache))
-        for key, value in zip(todo, mapper(evaluate, [list(k) for k in todo])):
-            cache[key] = value
-        return [cache[tuple(g)] for g in gs]
-
-    def batch(groups):
-        flat = score_all([g for group in groups for g in group])
-        out, i = [], 0
-        for group in groups:
-            out.append(flat[i:i + len(group)])
-            i += len(group)
-        return out
+    def pick_parent(rng):
+        if archive is not None and rng.random() < archive_share:
+            return archive[rng.choice(sorted(archive))][1]
+        return tournament(rng, population, scores, settings["tournament_size"])
 
     def record():
-        _record(history, [g for p in pops for g in p], [x for sc in scores for x in sc], len(cache),
-                island_best=[max(sc) for sc in scores])
+        if archive is None:
+            _record(history, population, scores, len(cache))
+        else:
+            best_score, best_genome = max(archive.values(), key=lambda entry: entry[0])
+            _record(history, population + [best_genome], scores + [best_score], len(cache), cells=len(archive))
         if on_generation:
             on_generation(history[-1])
 
-    scores, history = batch(pops), []
     record()
-    while len(cache) < s["max_evaluations"] and not (stop and stop()):
-        bred = [_breed(rng, pop, sc, s, s["population_size"]) for rng, pop, sc in zip(rngs, pops, scores)]
-        child_scores = batch([children for _, _, children in bred])
-        pops = [elites + children for elites, _, children in bred]
-        scores = [elite_scores + cs for (_, elite_scores, _), cs in zip(bred, child_scores)]
-        if len(history) % migrate_every == 0:
-            pops, scores = migrate(pops, scores)
+    patience, generations_without_gain = settings.get("patience"), 0
+    while (len(cache) < settings["max_evaluations"] and not (patience and generations_without_gain >= patience)
+           and not (stop and stop())):
+        elites, elite_scores, children = _next_generation(rng, population, scores, settings,
+                                                          settings["max_evaluations"] - len(cache), pick_parent)
+        population, scores = elites + children, elite_scores + cache.score(children)
         record()
+        generations_without_gain = 0 if history[-1]["best_score"] > history[-2]["best_score"] else generations_without_gain + 1
     return _result(history, len(cache))
 
 
-def evolve_qd(evaluate, n, s, seed, mapper=map, seeds=(), on_generation=None, stop=None, share=0.5):
-    # evolve plus a MAP-Elites archive (src/ga/map_elites.py): evaluate returns (score, cell); every genome scored goes into
-    # the archive, and each parent comes from a uniformly chosen archive cell with probability `share`, else from the
-    # usual tournament. Keeps stepping-stone climbers breeding after the population has moved past them.
-    import random
-    from src.ga.map_elites import insert
+def evolve_qd(evaluate, gene_count, settings, seed, mapper=map, seeds=(), on_generation=None, stop=None, share=0.5):
+    """evolve() with a MAP-Elites archive supplying `share` of the parents."""
+    return evolve(evaluate, gene_count, settings, seed, mapper, seeds, on_generation, stop, archive_share=share)
+
+
+def random_search(evaluate, gene_count, settings, seed):
+    """Baseline: same budget and result shape; each "generation" is a batch of population_size samples."""
     rng = random.Random(seed)
-    budget = s["max_evaluations"]
-    population = initialise(rng, min(s["population_size"], budget), n)
-    for i, g in enumerate(list(seeds)[:len(population)]):
-        population[i] = list(g)
-    cache, archive = {}, {}
-
-    def score_all(gs):
-        todo = list(dict.fromkeys(tuple(g) for g in gs if tuple(g) not in cache))
-        for key, (value, where) in zip(todo, mapper(evaluate, [list(k) for k in todo])):
-            cache[key] = value
-            insert(archive, key, value, where)
-        return [cache[tuple(g)] for g in gs]
-
-    def pick(r):
-        if r.random() < share:
-            return archive[r.choice(sorted(archive))][1]
-        return tournament(r, population, scores, s["tournament_size"])
-
-    def record():
-        best = max(archive.values(), key=lambda v: v[0])
-        _record(history, population + [best[1]], scores + [best[0]], len(cache), cells=len(archive))
-        if on_generation:
-            on_generation(history[-1])
-
-    scores, history = score_all(population), []
-    record()
-    while len(cache) < budget and not (stop and stop()):
-        elites, elite_scores, children = _breed(rng, population, scores, s, budget - len(cache), pick)
-        population, scores = elites + children, elite_scores + score_all(children)
-        record()
-    return _result(history, len(cache))
+    best_genome, best_score, evaluations, history = None, None, 0, []
+    while evaluations < settings["max_evaluations"]:
+        batch_size = min(settings["population_size"] - (settings["elites"] if history else 0),
+                         settings["max_evaluations"] - evaluations)
+        for genome in initialise(rng, batch_size, gene_count):
+            score = evaluate(genome)
+            if best_score is None or score > best_score:
+                best_genome, best_score = genome, score
+        evaluations += batch_size
+        _record(history, [best_genome], [best_score], evaluations)
+    return _result(history, evaluations)
 
 
-def random_search(evaluate, n, s, seed):
-    # same budget and result shape; "generations" are batches of population_size samples
-    import random
+def hill_climb(evaluate, gene_count, settings, seed):
+    """(1+1) baseline: mutate every gene of the current best and keep the child if it is not worse."""
     rng = random.Random(seed)
-    best_g, best_s, used, history = None, None, 0, []
-    while used < s["max_evaluations"]:
-        batch = initialise(rng, min(s["population_size"] - (s["elites"] if history else 0), s["max_evaluations"] - used), n)
-        for g in batch:
-            v = evaluate(g)
-            if best_s is None or v > best_s:
-                best_g, best_s = g, v
-        used += len(batch)
-        _record(history, [best_g], [best_s], used)
-    return _result(history, used)
-
-
-def hill_climb(evaluate, n, s, seed):
-    # (1+1) baseline: mutate every gene of the current best, keep the child if not worse; same budget and result shape
-    import random
-    rng = random.Random(seed)
-    best_g = initialise(rng, 1, n)[0]
-    best_s, used, history = evaluate(best_g), 1, []
-    _record(history, [best_g], [best_s], used)
-    while used < s["max_evaluations"]:
-        child = mutate(rng, best_g, 1.0, s["mutation_sigma"])
-        v = evaluate(child)
-        used += 1
-        if v >= best_s:
-            best_g, best_s = child, v
-        if used % s["population_size"] == 0 or used == s["max_evaluations"]:
-            _record(history, [best_g], [best_s], used)
-    return _result(history, used)
+    best_genome = initialise(rng, 1, gene_count)[0]
+    best_score, evaluations, history = evaluate(best_genome), 1, []
+    _record(history, [best_genome], [best_score], evaluations)
+    while evaluations < settings["max_evaluations"]:
+        child = mutate(rng, best_genome, 1.0, settings["mutation_sigma"])
+        score = evaluate(child)
+        evaluations += 1
+        if score >= best_score:
+            best_genome, best_score = child, score
+        if evaluations % settings["population_size"] == 0 or evaluations == settings["max_evaluations"]:
+            _record(history, [best_genome], [best_score], evaluations)
+    return _result(history, evaluations)

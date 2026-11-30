@@ -1,67 +1,47 @@
-import copy
+"""The wall: its holds, the four start holds, the checkpoints, and the jumps in order.
+
+routes/dyno_wall.json stores holds as compact [id, x, y, radius, kind] rows; `load` turns them into Hold objects.
+"""
 import json
-import random
+from dataclasses import dataclass
 
-# per kind: hand capacity (N) and whether the hold is small (precision); feet may stand on any hold
-KINDS = {"jug": 400.0, "crimp": 250.0, "sloper": 200.0, "pinch": 300.0, "foot": 150.0, "button": 400.0}  # button: the FINISH plate, hands only
+HAND_CAPACITY_N = {"jug": 400.0, "crimp": 250.0, "sloper": 200.0, "pinch": 300.0, "foot": 150.0, "button": 400.0}
 
 
-def from_dict(d):
-    # holds arrive as [id, x, y, radius, kind] rows (compact JSON) and leave as dicts keyed by id
-    holds, dupes = {}, []
-    for hid, x, y, r, kind in d["holds"]:
-        if hid in holds:
-            dupes.append(hid)
-        holds[hid] = {"id": hid, "x": float(x), "y": float(y), "r": float(r), "kind": kind, "capacity": KINDS[kind]}
-    return {"name": d["name"], "seconds": float(d["seconds"]), "holds": holds, "start": list(d["start"]),
-            "checkpoints": [tuple(map(float, c)) for c in d["checkpoints"]], "dupes": dupes, "finish": d.get("finish"),
-            "top": d.get("top"), "finish_requires_dyno": d.get("finish_requires_dyno", False),
-            "dynos": list(d.get("dynos") or ([d["finish"]] if d.get("finish") else [])),  # jump targets, in order
-            "jump_gates": d.get("jump_gates"),  # per jump: checkpoints verified before it is allowed
-            "caught": d.get("caught", 0)}  # jumps already caught at the start (post-catch probes and exit training)
+@dataclass(frozen=True, slots=True)
+class Hold:
+    id: str
+    x: float
+    y: float
+    radius: float
+    kind: str  # jug, crimp, sloper, pinch, foot (feet only) or button (the FINISH plate, hands only)
+    capacity: float  # most force a hand pin on this hold can take, in newtons
+
+
+@dataclass(frozen=True, slots=True)
+class Route:
+    name: str
+    seconds: float  # time limit of one climb
+    holds: dict  # hold id -> Hold
+    start: list  # hold ids of right hand, left hand, right foot, left foot
+    checkpoints: list  # (x, y, radius) torso targets, in climbing order
+    top: str | None  # hold whose grip ends the climb (the FINISH button)
+    finish_requires_jump: bool  # the top counts only after the last jump was caught with a jump
+    jump_holds: list  # hold ids only reachable by jumping, in climbing order
+    checkpoints_before_jump: list | None  # per jump: checkpoints that must be verified before it is tried
+    jumps_caught_at_start: int  # > 0 for routes that start right after catching some jumps
+
+
+def from_dict(data):
+    """Build a Route from the JSON form used in routes/*.json."""
+    holds = {hold_id: Hold(hold_id, float(x), float(y), float(radius), kind, HAND_CAPACITY_N[kind])
+             for hold_id, x, y, radius, kind in data["holds"]}
+    return Route(
+        name=data["name"], seconds=float(data["seconds"]), holds=holds, start=list(data["start"]),
+        checkpoints=[tuple(map(float, checkpoint)) for checkpoint in data["checkpoints"]],
+        top=data.get("top"), finish_requires_jump=data.get("finish_requires_dyno", False), jump_holds=list(data["dynos"]),
+        checkpoints_before_jump=data.get("jump_gates"), jumps_caught_at_start=data.get("caught", 0))
 
 
 def load(path):
     return from_dict(json.loads(path.read_text()))
-
-
-def problems(route):
-    out = [f"duplicate hold id {h}" for h in route["dupes"]]
-    start = route["start"]
-    if len(start) != 4 or len(set(start)) != 4:
-        out.append("start holds must be 4 distinct holds")
-    out += [f"unknown start hold {h}" for h in start if h not in route["holds"]]
-    if not route["checkpoints"]:
-        out.append("no checkpoints")
-    out += [f"hold {h['id']} radius must be positive" for h in route["holds"].values() if h["r"] <= 0]
-    if route.get("finish") is not None and route["finish"] not in route["holds"]:
-        out.append(f"unknown finish hold {route['finish']}")
-    if route.get("finish_requires_dyno") and not route.get("dynos"):
-        out.append("dyno finish requires a jump hold")
-    out += [f"unknown jump hold {h}" for h in route.get("dynos", []) if h not in route["holds"]]
-    top = route.get("top")
-    if top is not None and (top not in route["holds"] or top in route.get("dynos", []) or route["holds"][top]["kind"] == "foot"):
-        out.append(f"invalid top hold {top}")
-    return out
-
-
-def jitter(route, seed, amount):
-    # seeded variant: every hold moves up to `amount` in x and y; ids, kinds and checkpoints stay
-    rng = random.Random(seed)
-    out = copy.deepcopy(route)
-    for k in sorted(out["holds"]):
-        out["holds"][k]["x"] += rng.uniform(-amount, amount)
-        out["holds"][k]["y"] += rng.uniform(-amount, amount)
-    return out
-
-
-def scatter(seed, x_half, y_lo, y_hi, spacing, fixed, tries=4000, kinds=("jug", "jug", "jug", "pinch", "sloper", "crimp"),
-            radius=(0.05, 0.07)):
-    # seeded Poisson-disk wall: fixed holds first, then random holds no closer than `spacing` to any other
-    rng = random.Random(seed)
-    holds = [list(h) for h in fixed]
-    for _ in range(tries):
-        x, y = round(rng.uniform(-x_half, x_half), 3), round(rng.uniform(y_lo, y_hi), 3)
-        if all((x - h[1]) ** 2 + (y - h[2]) ** 2 >= spacing ** 2 for h in holds):
-            holds.append([f"h{len(holds)}", x, y, round(rng.uniform(*radius), 3), rng.choice(kinds)])
-    return holds

@@ -15,7 +15,7 @@ PROGRESS_SCALE = 0.3  # m of approach to the goal that scores a full progress po
 
 
 def point(world, limb, hid):
-    return contact_point(world["route"]["holds"][hid], limb, world["foot_radius"])
+    return contact_point(world["route"].holds[hid], limb, world["foot_radius"])
 
 
 def supports_ok(supports):
@@ -24,7 +24,7 @@ def supports_ok(supports):
 
 
 def _features(world, style, view, limb, hid, pose, supports):
-    holds, specs = world["route"]["holds"], world["specs"]
+    holds, specs = world["route"].holds, world["specs"]
     goal = view["goal"]
     before = math.dist(view["pose"][:2], goal)
     after = math.dist(pose[:2], goal)
@@ -34,13 +34,13 @@ def _features(world, style, view, limb, hid, pose, supports):
     spec, hold = specs[limb], holds[hid]
     reach = spec.upper_length + spec.lower_length
     f["distance"] = min(1.5, math.dist(view["tips"][limb], point(world, limb, hid)) / reach)
-    f["capacity"] = min(1.0, hold["capacity"] / (5 * world["weight"]))
-    f["support"] = min(1.0, sum(holds[h]["capacity"] for h in supports.values()) / (10 * world["weight"]))
+    f["capacity"] = min(1.0, hold.capacity / (5 * world["weight"]))
+    f["support"] = min(1.0, sum(holds[h].capacity for h in supports.values()) / (10 * world["weight"]))
     occupied = set(supports.values()) | {hid}
     top = max(view["tips"][0][1], view["tips"][1][1])
     future = 0
     for other in holds.values():  # holds a hand could reach next from the new stance, above both hands now
-        if other["id"] in occupied or other["y"] <= top:
+        if other.id in occupied or other.y <= top:
             continue
         if any(math.dist(limb_root(pose, specs[h]), hand_point(other)) <= specs[h].reach for h in (0, 1)):
             future += 1
@@ -90,10 +90,10 @@ def candidates(world, style, view, *, lookahead=True):
             continue
         base = {i: view["anchors"][i] for i in supports}  # where each support actually is, not the hold centre
         r = limb_root(view["pose"], specs[limb])
-        for hid in sorted(world["route"]["holds"]):
+        for hid in sorted(world["route"].holds):
             if hid in occupied or view["blocked"].get((limb, hid), -1) > view["t"]:
                 continue
-            if limb < 2 and world["route"]["holds"][hid]["kind"] == "foot":
+            if limb < 2 and world["route"].holds[hid].kind == "foot":
                 continue
             target = point(world, limb, hid)
             if math.dist(r, target) > specs[limb].reach + REACH_SLACK:
@@ -126,7 +126,7 @@ def candidates(world, style, view, *, lookahead=True):
     ranked = sorted(out, key=lambda c: (-c["score"], 9 if c["limb"] is None else c["limb"], c["hold"] or ""))
 
     if after_finish:
-        highest = max((world["route"]["holds"][h]["y"] for i, h in attached.items() if i < 2), default=y)
+        highest = max((world["route"].holds[h].y for i, h in attached.items() if i < 2), default=y)
         for move in ranked[:4]:
             limb = move["limb"]
             if limb is None or limb < 2 or move.get("dyno"):
@@ -136,7 +136,7 @@ def candidates(world, style, view, *, lookahead=True):
             projected[limb] = move["hold"]
             anchors[limb] = point(world, limb, move["hold"])
             next_view = dict(view, pose=move["pose"], placed=projected, contacts=projected, anchors=anchors, tips=anchors)
-            if any(next_move["limb"] < 2 and world["route"]["holds"][next_move["hold"]]["y"] > highest
+            if any(next_move["limb"] < 2 and world["route"].holds[next_move["hold"]].y > highest
                    for next_move in candidates(world, style, next_view, lookahead=False)):
                 return [move] + [other for other in ranked if other is not move]
     return ranked

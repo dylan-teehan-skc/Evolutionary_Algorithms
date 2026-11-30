@@ -26,7 +26,7 @@ def make_world(config, route):
     mass = body["torso"]["mass"] + 2 * sum(body[k]["mass"] for k in ("upper_arm", "forearm", "thigh", "shin"))
     return {"route": route, "specs": limb_specs(body), "foot_radius": body["foot_radius"],
             "weight": mass * -body["gravity"], "leg_length": body["thigh"]["length"] + body["shin"]["length"],
-            "max_rate": body["motor_max_rate"], "checkpoints": route["checkpoints"]}
+            "max_rate": body["motor_max_rate"], "checkpoints": route.checkpoints}
 
 
 def start(obs):
@@ -83,7 +83,7 @@ def _free_targets(style, world, state, obs, sp):
         if got is not None:
             q[2 * moving:2 * moving + 2] = got
         if moving < 2:
-            q = move_style.flag(style, world, obs, sp, world["route"]["holds"][state["move"]["hold"]], q)
+            q = move_style.flag(style, world, obs, sp, world["route"].holds[state["move"]["hold"]], q)
     return q, moving
 
 
@@ -152,8 +152,8 @@ def control(style, world, state, obs):
     if state.get("after_finish_goal"):
         goal = state["after_finish_goal"]
     elif state.get("finish"):
-        hold = world["route"]["holds"][state["finish"]]
-        goal = (hold["x"], hold["y"] - 0.6)
+        hold = world["route"].holds[state["finish"]]
+        goal = (hold.x, hold.y - 0.6)
     cmd = {"release": [], "grip": [], "place": []}
     phase, move = state["phase"], state["move"]
     elapsed = t - state["since"]
