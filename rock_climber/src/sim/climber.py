@@ -7,9 +7,9 @@ from dataclasses import dataclass
 
 import pymunk
 
-from src.body.contacts import LEDGE_RADIUS, can_grip, foot_pushes, foot_slipped, hand_breaks, saturated
-from src.body.limbs import limb_points, limb_root, limb_specs
-from src.body.pose_search import angles_for, start_pose, targets
+from src.body.contacts import LEDGE_RADIUS, at_force_cap, can_grip, foot_pushes, foot_slipped, hand_breaks
+from src.body.limbs import is_hand, limb_points, limb_root, limb_specs
+from src.body.pose_search import angles_for, contact_targets, start_pose
 from src.controller.interface import Observation
 from src.numeric import clamp
 
@@ -25,7 +25,7 @@ class HandPin:
     joint: pymunk.PivotJoint
     hold_id: str
     point: tuple
-    saturated_substeps: int  # in a row at the pin's force cap
+    saturated_substeps: int
     gripped_at: float
 
 
@@ -41,7 +41,7 @@ class Climber:
         pose = start_pose(self.specs, route, body["foot_radius"])
         if pose is None:
             raise ValueError(f"route {route.name}: no torso pose reaches all four start holds")
-        start_angles = angles_for(self.specs, targets(route, dict(enumerate(route.start)), body["foot_radius"]), pose)
+        start_angles = angles_for(self.specs, contact_targets(route, dict(enumerate(route.start)), body["foot_radius"]), pose)
 
         space = pymunk.Space()
         space.gravity = (0, body["gravity"])
@@ -63,7 +63,7 @@ class Climber:
                              (x + up[0] * half_torso, y + up[1] * half_torso), angle)
         self.parts, self.motors, self.limbs, self.foot_of_shape = [self.torso], [], [], {}
         for limb, spec in enumerate(self.specs):
-            arm = limb < 2
+            arm = is_hand(limb)
             q1, q2 = start_angles[limb]
             middle, tip = limb_points(pose, spec, q1, q2)
             root = limb_root(pose, spec)
@@ -98,12 +98,12 @@ class Climber:
         self.ticks, self.work, self.events = 0, 0.0, []
         self.pins = [None, None]
         self.cool_until = [-1.0, -1.0]
-        self.foot_hold = [None, None, None, None]  # the ledge each foot may collide with
+        self.foot_hold = [None, None, None, None]
         self.landed_at = [None] * 4
         self.foot_seen_tick = [NEVER_TICK] * 4
         self.foot_force, self.hand_force = [0.0] * 4, [0.0, 0.0]
         for limb, hold_id in enumerate(route.start):
-            if limb < 2:
+            if is_hand(limb):
                 self._pin(limb, hold_id, gripped_at=-math.inf)  # start holds are settled grips, not catches
             else:
                 self.foot_hold[limb], self.landed_at[limb] = hold_id, self.tip(limb)
@@ -133,11 +133,11 @@ class Climber:
 
     def release(self, limb):
         """Let go: unpin a hand, or take a foot off its ledge."""
-        if limb < 2 and self.pins[limb] is not None:
+        if is_hand(limb) and self.pins[limb] is not None:
             self.space.remove(self.pins[limb].joint)
             self.events.append((self.t, limb, "release", self.pins[limb].hold_id))
             self.pins[limb] = None
-        elif limb >= 2 and self.foot_hold[limb] is not None:
+        elif not is_hand(limb) and self.foot_hold[limb] is not None:
             self.events.append((self.t, limb, "release", self.foot_hold[limb]))
             self.foot_hold[limb], self.landed_at[limb] = None, None
 
@@ -182,7 +182,7 @@ class Climber:
                     continue
                 force = pin.joint.impulse / dt
                 self.hand_force[hand] = max(self.hand_force[hand], force)
-                pin.saturated_substeps = pin.saturated_substeps + 1 if saturated(force, pin.joint.max_force) else 0
+                pin.saturated_substeps = pin.saturated_substeps + 1 if at_force_cap(force, pin.joint.max_force) else 0
                 fresh = self.t - pin.gripped_at < self.contact_config["catch_seconds"]
                 if hand_breaks(pin.saturated_substeps, math.dist(self.tip(hand), pin.point), self.contact_config, fresh):
                     self.space.remove(pin.joint)
@@ -229,7 +229,7 @@ class Climber:
             tips=[self.tip(limb) for limb in range(4)],
             contacts=hands + standing,
             placed=hands + landed,
-            anchors=[tuple(self.pins[limb].point) if limb < 2 and self.pins[limb] is not None else self.tip(limb)
+            anchors=[tuple(self.pins[limb].point) if is_hand(limb) and self.pins[limb] is not None else self.tip(limb)
                      for limb in range(4)],
             loads=self.hand_force + self.foot_force[2:],
         )

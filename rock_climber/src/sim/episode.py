@@ -13,8 +13,8 @@ from src.controller.jump import final_jump_style
 from src.scoring.fitness import checkpoint_step, finish_grip, score, supported
 from src.sim.climber import Climber
 
-STALL_GAIN_M = 0.02  # new supported torso height that counts as progress for the stall stop
-HEIGHT_BAND_M = 0.2  # MAP-Elites cell height band
+STALL_GAIN_M = 0.02
+HEIGHT_BAND_M = 0.2
 CHECK_EVERY_TICKS = 15  # arming a jump and proving a catch only need checking now and then
 
 
@@ -28,7 +28,7 @@ class JumpTracker:
         self.route, self.hold_seconds = route, hold_seconds
         self.armed_jump = None
         self.goal_after_catch = None
-        self.pending_catch = None  # (time, jump index)
+        self.pending_catch = None
         self.catches = []
         self.closest_miss = None
         self.grip_since, self.gripped_by_jump = [None, None], [False, False]

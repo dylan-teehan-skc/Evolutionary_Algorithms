@@ -5,8 +5,8 @@ Only the motors move the body; jump_willingness 0 never jumps.
 import math
 from dataclasses import replace
 
-from src.body.limbs import limb_root
-from src.body.pose_search import search
+from src.body.limbs import is_hand, limb_root, partner
+from src.body.pose_search import nearest_feasible_pose
 from src.numeric import clamp
 
 PEAK_RISE_M = 0.45  # only for choosing what to try: physics decides how high the body really gets
@@ -20,15 +20,14 @@ CROUCH_SEARCH_RADIUS_M = 0.15
 
 def can_launch(hand, supports):
     """True if the other hand and at least one foot stay on to drive the jump."""
-    return (hand ^ 1) in supports and any(limb >= 2 for limb in supports)
+    return partner(hand) in supports and not all(is_hand(limb) for limb in supports)
 
 
 def launch_and_peak(specs, held, pose, hand, target):
     """(launch pose, highest torso pose) of a jump bringing `target` within the hand's reach, else None."""
     x, y, angle = pose
     shift = clamp(target[0] - x, -LAUNCH_SHIFT_M, LAUNCH_SHIFT_M)
-    # launch from the highest stance that keeps every hold
-    launch = search(specs, held, (x + shift, y + LAUNCH_SEARCH_HEIGHT_M, angle), radius=LAUNCH_SEARCH_HEIGHT_M, step=0.05)
+    launch = nearest_feasible_pose(specs, held, (x + shift, y + LAUNCH_SEARCH_HEIGHT_M, angle), radius=LAUNCH_SEARCH_HEIGHT_M, step=0.05)
     if launch is None:
         return None
     peak = (launch[0], launch[1] + PEAK_RISE_M, launch[2])
@@ -45,7 +44,7 @@ def drive_target(launch):
 def crouch_pose(specs, held, launch, crouch_m):
     """A pose keeping every hold, `crouch_m` below the launch pose."""
     x, y, angle = launch
-    return search(specs, held, (x, y - crouch_m, angle), radius=CROUCH_SEARCH_RADIUS_M, step=0.03) or launch
+    return nearest_feasible_pose(specs, held, (x, y - crouch_m, angle), radius=CROUCH_SEARCH_RADIUS_M, step=0.03) or launch
 
 
 def drive_speed(style):

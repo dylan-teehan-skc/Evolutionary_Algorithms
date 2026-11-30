@@ -6,7 +6,7 @@ import math
 from dataclasses import dataclass, replace
 from enum import Enum
 
-from src.body.limbs import limb_root, limb_specs, solve_joint_angles_toward
+from src.body.limbs import is_hand, limb_root, limb_specs, solve_joint_angles_toward
 from src.controller import jump
 from src.controller.interface import Command
 from src.controller.motors import hold_rates, servo, twist_toward
@@ -55,7 +55,7 @@ class ControllerState:
     glide_from: tuple
     glide_to: tuple
     joint_targets: tuple
-    blocked: dict  # (limb, hold id) -> time until which that pair is skipped
+    blocked: dict
     visits: dict
     move_log: list
     move: Move | None = None
@@ -150,12 +150,12 @@ def _missed(state, observation, orders):
     move = state.move
     back = move.from_hold
     if not move.recovering and back is not None and back not in observation.placed:
-        if move.limb >= 2:
+        if not is_hand(move.limb):
             orders["place_foot"].append((move.limb, back))
         blocked = _with_block(state.blocked, move.limb, move.hold, observation.t + BLOCK_SECONDS)
         retry = replace(move, hold=back, pose=move.origin, recovering=True, is_jump=False)
         return _enter(state, Phase.REACH, observation, move.origin, move=retry, blocked=blocked)
-    if move.limb >= 2:
+    if not is_hand(move.limb):
         orders["release"].append(move.limb)  # stop standing by on a ledge it never reached
     return _give_up(state, observation)
 
@@ -176,8 +176,8 @@ def _stabilise(style, world, state, observation, progress, orders):
         return _enter(state, Phase.CROUCH, observation, crouch, move=move)
     if move.limb is None:
         return _enter(state, Phase.REPOSITION, observation, move.pose, move=move)
-    if observation.placed[move.limb] is None:  # a free limb goes straight to its hold
-        if move.limb >= 2:
+    if observation.placed[move.limb] is None:
+        if not is_hand(move.limb):
             orders["place_foot"].append((move.limb, move.hold))
         return _enter(state, Phase.REACH, observation, move.pose, move=move)
     return _enter(state, Phase.PREPARE, observation, prepare_pose(world, style, view, move), move=move)
@@ -196,7 +196,7 @@ def _prepare(style, world, state, observation, progress, orders):
         return state
     if observation.loads[move.limb] <= style.release_below_load_fraction * world["weight"]:
         orders["release"].append(move.limb)
-        if move.limb >= 2:
+        if not is_hand(move.limb):
             orders["place_foot"].append((move.limb, move.hold))
         return _enter(state, Phase.REACH, observation, move.pose)
     if elapsed >= 2 * style.prepare_seconds:
@@ -206,7 +206,7 @@ def _prepare(style, world, state, observation, progress, orders):
 
 def _reach(style, world, state, observation, progress, orders):
     move = state.move
-    on_hold = observation.placed if move.limb < 2 else observation.contacts
+    on_hold = observation.placed if is_hand(move.limb) else observation.contacts
     timeout = RECOVER_SECONDS if move.recovering else style.reach_timeout_seconds
     elapsed = observation.t - state.phase_start
     if progress.has_caught and not move.recovering:  # after a catch the clock starts once the torso is in place
@@ -219,7 +219,7 @@ def _reach(style, world, state, observation, progress, orders):
         return _arrived(state, observation)
     if elapsed >= timeout:
         return _missed(state, observation, orders)
-    if move.limb < 2:
+    if is_hand(move.limb):
         orders["grip"].append((move.limb, move.hold))
     return state
 
@@ -255,12 +255,12 @@ def _lost_support_after_catch(state, observation, progress):
     limb = state.move.limb
     bearing = {other for other, hold_id in enumerate(observation.contacts) if hold_id is not None and other != limb}
     adding = state.phase is Phase.REACH and state.move.from_hold is None
-    return not (any(other < 2 for other in bearing) if adding else keeps_enough_support(bearing))
+    return not (any(is_hand(other) for other in bearing) if adding else keeps_enough_support(bearing))
 
 
 def _abandon_move(state, observation, orders):
     move = state.move
-    if state.phase is Phase.REACH and move.limb >= 2 and observation.contacts[move.limb] != move.hold:
+    if state.phase is Phase.REACH and not is_hand(move.limb) and observation.contacts[move.limb] != move.hold:
         orders["release"].append(move.limb)
     return _give_up(state, observation)
 
@@ -273,7 +273,7 @@ def _moving_limb(state):
 
 def _aim(world, state, observation, limb):
     target = limb_target(world, limb, state.move.hold)
-    if limb < 2:
+    if is_hand(limb):
         return target
     tip = observation.tips[limb]
     # below the ledge: come up beside it to a point above; above it: step straight down onto it
@@ -309,7 +309,7 @@ def _free_limb_targets(style, world, state, observation, setpoint_pose):
         solved = solve_joint_angles_toward(frame, world["specs"][moving], _aim(world, state, observation, moving), angles)
         if solved is not None:
             targets[2 * moving:2 * moving + 2] = solved
-        if moving < 2:
+        if is_hand(moving):
             hold = world["route"].holds[state.move.hold]
             targets = _counterbalance(style, world, observation, setpoint_pose, hold, targets)
     return targets, moving
@@ -329,7 +329,7 @@ def _joint_rates(style, world, state, observation, setpoint_pose):
             targets[joints] = angles
             support_joints += [2 * limb, 2 * limb + 1]
         else:
-            stiffness, smoothing = ((style.arm_stiffness, style.arm_smoothing) if limb < 2
+            stiffness, smoothing = ((style.arm_stiffness, style.arm_smoothing) if is_hand(limb)
                                     else (style.leg_stiffness, style.leg_smoothing))
             rates[joints] = [servo(targets[joint], angle, speed, stiffness, smoothing, world["max_rate"])
                              for joint, angle, speed in zip(range(2 * limb, 2 * limb + 2), angles, speeds)]

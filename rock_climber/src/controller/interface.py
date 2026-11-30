@@ -21,18 +21,18 @@ class Observation:
 
 @dataclass(frozen=True, slots=True)
 class Command:
-    joint_rates: list  # 8 rad/s motor targets
-    release: list = field(default_factory=list)  # limbs that let go
-    grip: list = field(default_factory=list)  # (hand, hold id) pairs to try to grip
-    place_foot: list = field(default_factory=list)  # (foot, hold id): the ledge this foot may now stand on
-    slack: list = field(default_factory=list)  # limbs whose motors go weak so they unweight before letting go
+    joint_rates: list
+    release: list = field(default_factory=list)
+    grip: list = field(default_factory=list)
+    place_foot: list = field(default_factory=list)
+    slack: list = field(default_factory=list)
 
 
 @dataclass(frozen=True, slots=True)
 class JumpProgress:
     """Set by the episode, read by the controller."""
-    armed_jump: str | None = None  # jump hold the climber may now jump to (it has climbed up to that jump's gap)
-    goal_after_catch: tuple | None = None  # after catching a jump: the point to climb toward next
+    armed_jump: str | None = None
+    goal_after_catch: tuple | None = None
 
     @property
     def has_caught(self):

@@ -17,7 +17,7 @@ import yaml
 from src.controller.genome import GENES
 from src.ga.evolution import evolve
 from src.sim.episode import evaluate, evaluate_qd, run_episode
-from src.video.clips import improved_generations, next_version, spread
+from src.video.clips import evenly_spread, improved_generations, next_version
 from src.video.render import write_progression
 from src.walls.routes import load
 
@@ -79,7 +79,7 @@ def save_run(path, result, config, route, options):
 
 
 def render_clips(video_path, result, config, route):
-    clips = spread(improved_generations(result["history"]), config["video"]["max_clips"])
+    clips = evenly_spread(improved_generations(result["history"]), config["video"]["max_clips"])
     for clip in clips:  # replay integrity: the stored genome must reproduce its stored fitness
         again = evaluate(config, route, clip["best_genome"])
         if again != clip["best_score"]:

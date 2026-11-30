@@ -32,7 +32,7 @@ def can_grip(tip, tip_speed, hold, contact_config, cooling):
             and math.dist(tip, hand_point(hold)) <= hold.radius + contact_config["hand_tolerance"])
 
 
-def saturated(force, max_force):
+def at_force_cap(force, max_force):
     """True when the pin pulls at its force cap, the overload signal (pymunk never exceeds max_force)."""
     return force >= 0.99 * max_force
 

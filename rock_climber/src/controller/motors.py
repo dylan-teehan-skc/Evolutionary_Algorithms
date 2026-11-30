@@ -5,7 +5,7 @@ from src.body.limbs import limb_points, limb_root
 from src.numeric import clamp
 
 DAMPING_M2 = 0.02  # damped least squares, used only near a straight limb
-SINGULAR_M2 = 0.02  # |det J| below which damping fades in
+SINGULAR_M2 = 0.02
 PULL_BACK_PER_S = 5.0
 PULL_BACK_MAX_M_PER_S = 0.05  # a drifted contact is nudged back, never crushed
 
@@ -53,6 +53,6 @@ def hold_rates(pose, twist, spec, angles, anchor):
     det = m00 * m11 - m01 * m01
     y0 = (m11 * want[0] - m01 * want[1]) / det
     y1 = (-m01 * want[0] + m00 * want[1]) / det
-    upper_rate = j[0][0] * y0 + j[1][0] * y1  # absolute rates of the two segments
+    upper_rate = j[0][0] * y0 + j[1][0] * y1
     lower_rate = j[0][1] * y0 + j[1][1] * y1
     return upper_rate - w, lower_rate - upper_rate

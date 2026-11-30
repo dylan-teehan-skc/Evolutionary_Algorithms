@@ -14,8 +14,8 @@ class Hold:
     x: float
     y: float
     radius: float
-    kind: str  # jug, crimp, sloper, pinch, foot (feet only) or button (the FINISH plate, hands only)
-    capacity: float  # newtons a hand pin on this hold can take
+    kind: str
+    capacity: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,8 +23,8 @@ class Route:
     name: str
     seconds: float
     holds: dict
-    start: list  # right hand, left hand, right foot, left foot
-    checkpoints: list  # (x, y, radius) torso targets in climbing order
+    start: list
+    checkpoints: list
     top: str | None
     finish_requires_jump: bool
     jump_holds: list

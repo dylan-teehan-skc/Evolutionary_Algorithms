@@ -19,7 +19,7 @@ def next_version(stem, existing):
     return name
 
 
-def spread(picked, max_clips):
+def evenly_spread(picked, max_clips):
     """At most `max_clips` clips: always the first and the last, the rest evenly spaced between."""
     if len(picked) <= max_clips:
         return picked

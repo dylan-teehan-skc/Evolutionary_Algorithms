@@ -41,7 +41,7 @@ def checkpoint_step(frame, checkpoints, fitness_config, times, since):
     return since
 
 
-def verified(trace, checkpoints, fitness_config):
+def verified_checkpoint_times(trace, checkpoints, fitness_config):
     """Times at which each checkpoint was verified, in order."""
     times, since = [], None
     for frame in trace:
@@ -62,7 +62,7 @@ def finish_grip(since, frame, hold_id, duration):
     return any(start is not None and t - start >= duration - 1e-9 for start in since)
 
 
-def partial(trace, checkpoints, checkpoint_times, start):
+def partial_progress(trace, checkpoints, checkpoint_times, start):
     """Best supported approach toward the next unverified checkpoint, as a fraction of the gap to it."""
     if len(checkpoint_times) == len(checkpoints):
         return 0.0
@@ -77,7 +77,7 @@ def partial(trace, checkpoints, checkpoint_times, start):
     return clamp((gap - closest) / gap, 0.0, 1.0) if gap > 0 else 0.0
 
 
-def quality(run, fitness_config, checkpoint_times):
+def climb_quality(run, fitness_config, checkpoint_times):
     """Efficiency of a climb that got somewhere without falling: low motor work, few broken grips, an early catch."""
     if not checkpoint_times or run["end"] == "fall":
         return 0.0
@@ -89,7 +89,7 @@ def quality(run, fitness_config, checkpoint_times):
     return (work + breaks + early) / 3
 
 
-def speed(run, checkpoints, checkpoint_times):
+def speed_credit(run, checkpoints, checkpoint_times):
     """Each verified checkpoint earns a share for how early it was verified, so the same climb done faster scores more."""
     return SPEED_CREDIT * sum(1 - t / run["seconds"] for t in checkpoint_times) / len(checkpoints)
 
@@ -112,8 +112,8 @@ def score(run, checkpoints, fitness_config):
     trace = run["trace"]
     if run["end"] == "non_finite" or not trace:
         return 0.0
-    checkpoint_times = verified(trace, checkpoints, fitness_config)
-    progress = partial(trace, checkpoints, checkpoint_times, trace[0]["torso"])
+    checkpoint_times = verified_checkpoint_times(trace, checkpoints, fitness_config)
+    progress = partial_progress(trace, checkpoints, checkpoint_times, trace[0]["torso"])
     return (len(checkpoint_times) + PARTIAL_CREDIT * progress
-            + QUALITY_CREDIT * quality(run, fitness_config, checkpoint_times) + jump_bonus(run["finish"])
-            + speed(run, checkpoints, checkpoint_times))
+            + QUALITY_CREDIT * climb_quality(run, fitness_config, checkpoint_times) + jump_bonus(run["finish"])
+            + speed_credit(run, checkpoints, checkpoint_times))

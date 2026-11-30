@@ -12,6 +12,7 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 import imageio_ffmpeg
 import pygame
 from src.numeric import clamp
+from src.body.limbs import is_hand
 
 pygame.font.init()
 
@@ -55,7 +56,6 @@ def _shade(colour, factor):
 
 
 def _blob(random_numbers, centre_x, centre_y, radius):
-    # smooth bean / teardrop: a circle stretched and pinched by two low harmonics
     a2, p2, a3, p3 = (random_numbers.uniform(0.1, 0.3), random_numbers.uniform(0, 6.3),
                       random_numbers.uniform(0.05, 0.15), random_numbers.uniform(0, 6.3))
     stretch = random_numbers.uniform(1.0, 1.4)
@@ -68,7 +68,6 @@ def _blob(random_numbers, centre_x, centre_y, radius):
 
 
 def _draw_button(surface, camera, hold):
-    # the FINISH button: red push button on a dark plate, labelled
     centre, radius = camera.point((hold.x, hold.y)), camera.length(hold.radius)
     plate = pygame.Rect(0, 0, int(radius * 3.4), int(radius * 3.4))
     plate.center = centre
@@ -117,7 +116,6 @@ class Wall:
             if hold.kind == "button":
                 _draw_button(surface, camera, hold)
             elif hold.kind == "foot":
-                # small and grey, so hand holds and the jump gaps read clearly
                 centre = camera.point((hold.x, hold.y))
                 chip = pygame.Rect(centre[0] - camera.length(0.04), centre[1] - camera.length(0.02),
                                    camera.length(0.08), camera.length(0.04))
@@ -136,10 +134,10 @@ def draw_climber(surface, camera, climber, observation):
     climber.segments() is the torso, then (upper, lower) for each limb in limb order."""
     segments = climber.segments()
     torso, roots = segments[0], climber.roots()
-    torso_to_roots = [(torso[1] if limb < 2 else torso[0], root) for limb, root in enumerate(roots)]
+    torso_to_roots = [(torso[1] if is_hand(limb) else torso[0], root) for limb, root in enumerate(roots)]
     bones = torso_to_roots + segments
     head_centre, head_radius = climber.head()
-    elbows_and_knees = [segments[1 + 2 * limb][1] if limb < 2 else segments[1 + 2 * limb][0] for limb in range(4)]
+    elbows_and_knees = [segments[1 + 2 * limb][1] if is_hand(limb) else segments[1 + 2 * limb][0] for limb in range(4)]
     joints = roots + elbows_and_knees
     # halo first, so the figure stands out from the coloured holds
     for start, end in bones:
@@ -188,25 +186,25 @@ def write_progression(path, config, route, title, clips, replay):
             label = (f"{title}   generation {clip['gen']}   fitness {clip['best_score']:.2f}   "
                      f"t={observation.t:.1f}s   x{video['playback_speed']:g}")
             last_frame[:] = [frame(wall, climber, observation, video, label)]
-            send(writer, last_frame[0])
+            send_frame(writer, last_frame[0])
 
         finish = replay(clip["best_genome"], on_frame)["finish"]
         status = ("FINISH pressed" if finish["top_time"] is not None
                   else f"jumps caught {len(finish['catches'])}/{finish['jumps']}")
         last_frame[0].blit(pygame.font.Font(None, 26).render(status, True, LABEL_TEXT, STATUS_BACKGROUND), (12, 36))
         for _ in range(video["fps"]):
-            send(writer, last_frame[0])
+            send_frame(writer, last_frame[0])
     writer.close()
 
 
 def open_video(path, video):
-    """An ffmpeg H.264 writer, primed and ready for send()."""
+    """An ffmpeg H.264 writer, primed and ready for send_frame()."""
     writer = imageio_ffmpeg.write_frames(str(path), (video["width"], video["height"]), fps=video["fps"],
                                          codec="libx264", macro_block_size=2)
     writer.send(None)
     return writer
 
 
-def send(writer, surface):
+def send_frame(writer, surface):
     """Append one frame to the video."""
     writer.send(pygame.image.tobytes(surface, "RGB"))

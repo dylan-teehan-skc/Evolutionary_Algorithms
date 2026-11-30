@@ -32,7 +32,7 @@ def _sorted_grid(centre_x, centre_y, radius, step):
     return tuple(sorted(cells, key=lambda cell: (math.dist(cell, centre), cell)))
 
 
-def search(specs, targets, prefer, radius=0.4, step=0.05, *, solve=None):
+def nearest_feasible_pose(specs, targets, prefer, radius=0.4, step=0.05, *, solve=None):
     """The feasible torso pose nearest `prefer` (x, y, angle; angle held fixed), else None."""
     if solve is None:
         solve = lambda pose, limb, target: solve_joint_angles(pose, specs[limb], target)
@@ -43,7 +43,7 @@ def search(specs, targets, prefer, radius=0.4, step=0.05, *, solve=None):
     return None
 
 
-def targets(route, holds_by_limb, foot_radius):
+def contact_targets(route, holds_by_limb, foot_radius):
     """{limb: point} where each limb's tip sits on its hold: hands on the hold, feet resting on its ledge."""
     return {limb: contact_point(route.holds[hold_id], limb, foot_radius)
             for limb, hold_id in holds_by_limb.items() if hold_id is not None}
@@ -51,8 +51,8 @@ def targets(route, holds_by_limb, foot_radius):
 
 def start_pose(specs, route, foot_radius):
     """Torso pose over the start holds, centred between hands and feet."""
-    points = targets(route, dict(enumerate(route.start)), foot_radius)
+    points = contact_targets(route, dict(enumerate(route.start)), foot_radius)
     centre_x = sum(x for x, _ in points.values()) / 4
     # chained + on purpose: sum() rounds differently and would move the start pose
     centre_y = (points[0][1] + points[1][1] + points[2][1] + points[3][1]) / 4
-    return search(specs, points, (centre_x, centre_y, 0.0), radius=0.6)
+    return nearest_feasible_pose(specs, points, (centre_x, centre_y, 0.0), radius=0.6)
