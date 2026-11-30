@@ -3,7 +3,7 @@
   <p align="center">A genetic algorithm teaches a stickman to climb a rock wall.<br/>Every move is evolved.</p>
 </p>
 
-<p align="center"><img src="design_docs/figures/film_7.png" width="240" alt="The evolved climber reaching FINISH"/></p>
+<p align="center"><img src="rock_climber/design/cover_picture.png" width="240" alt="The evolved climber reaching FINISH"/></p>
 <p align="center"><b><a href="https://drive.google.com/file/d/1_hujWHAlXw1c9g7GmVu22_kPgMhmrc2h/view?usp=drive_link">▶ Watch it learn to climb</a></b></p>
 
 ## Quick start
