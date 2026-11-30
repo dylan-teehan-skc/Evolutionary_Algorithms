@@ -15,21 +15,20 @@ class Hold:
     y: float
     radius: float
     kind: str  # jug, crimp, sloper, pinch, foot (feet only) or button (the FINISH plate, hands only)
-    capacity: float  # most force a hand pin on this hold can take, in newtons
+    capacity: float  # newtons a hand pin on this hold can take
 
 
 @dataclass(frozen=True, slots=True)
 class Route:
     name: str
-    seconds: float  # time limit of one climb
-    holds: dict  # hold id -> Hold
-    start: list  # hold ids of right hand, left hand, right foot, left foot
-    checkpoints: list  # (x, y, radius) torso targets, in climbing order
-    top: str | None  # hold whose grip ends the climb (the FINISH button)
-    finish_requires_jump: bool  # the top counts only after the last jump was caught with a jump
-    jump_holds: list  # hold ids only reachable by jumping, in climbing order
-    checkpoints_before_jump: list | None  # per jump: checkpoints that must be verified before it is tried
-    jumps_caught_at_start: int  # > 0 for routes that start right after catching some jumps
+    seconds: float
+    holds: dict
+    start: list  # right hand, left hand, right foot, left foot
+    checkpoints: list  # (x, y, radius) torso targets in climbing order
+    top: str | None
+    finish_requires_jump: bool
+    jump_holds: list
+    checkpoints_before_jump: list | None
 
 
 def from_dict(data):
@@ -40,8 +39,9 @@ def from_dict(data):
         name=data["name"], seconds=float(data["seconds"]), holds=holds, start=list(data["start"]),
         checkpoints=[tuple(map(float, checkpoint)) for checkpoint in data["checkpoints"]],
         top=data.get("top"), finish_requires_jump=data.get("finish_requires_dyno", False), jump_holds=list(data["dynos"]),
-        checkpoints_before_jump=data.get("jump_gates"), jumps_caught_at_start=data.get("caught", 0))
+        checkpoints_before_jump=data.get("jump_gates"))
 
 
 def load(path):
+    """Read a route from its JSON file."""
     return from_dict(json.loads(path.read_text()))

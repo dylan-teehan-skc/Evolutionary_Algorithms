@@ -15,7 +15,7 @@ from pathlib import Path
 import yaml
 
 from src.controller.genome import GENES
-from src.ga.evolution import evolve, evolve_qd
+from src.ga.evolution import evolve
 from src.sim.episode import evaluate, evaluate_qd, run_episode
 from src.video.clips import improved_generations, next_version, spread
 from src.video.render import write_progression
@@ -64,7 +64,8 @@ def run_search(config, route, options, stop_file):
         shared = dict(mapper=pool.map, seeds=seeds, stop=stop_file.exists,
                       on_generation=partial(report, checkpoint_path, options, route))
         if options.qd:
-            return evolve_qd(partial(evaluate_qd, config, route), len(GENES), ga_settings, options.seed, **shared)
+            return evolve(partial(evaluate_qd, config, route), len(GENES), ga_settings, options.seed, archive_share=0.5,
+                          **shared)
         return evolve(partial(evaluate, config, route), len(GENES), ga_settings, seed=options.seed, **shared)
 
 
@@ -93,7 +94,7 @@ def main(argv=None):
     options = parse_options(config, argv)
     route = load(ROUTE_PATH)
     options.output_dir.mkdir(parents=True, exist_ok=True)
-    stop_file = options.output_dir / "STOP"  # create this file to finish the current generation and save
+    stop_file = options.output_dir / "STOP"
     stop_file.unlink(missing_ok=True)
 
     result = run_search(config, route, options, stop_file)

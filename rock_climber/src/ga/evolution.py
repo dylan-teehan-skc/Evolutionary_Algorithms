@@ -1,4 +1,4 @@
-"""Real-coded genetic algorithm on genomes in [0, 1]^n, plus the random-search and hill-climber baselines.
+"""Real-coded genetic algorithm on genomes in [0, 1]^n, with an optional MAP-Elites archive.
 
 Every run uses one seeded random.Random, so the same seed and settings always give the same run.
 `settings` holds population_size, elites, tournament_size, mutation_prob, mutation_sigma, max_evaluations
@@ -11,8 +11,8 @@ def initialise(rng, size, gene_count):
     return [[rng.random() for _ in range(gene_count)] for _ in range(size)]
 
 
-def tournament(rng, population, scores, size, replace=True):
-    contestants = rng.choices(range(len(population)), k=size) if replace else rng.sample(range(len(population)), size)
+def tournament(rng, population, scores, size):
+    contestants = rng.choices(range(len(population)), k=size)
     return population[max(contestants, key=lambda i: scores[i])]
 
 
@@ -86,13 +86,13 @@ def _next_generation(rng, population, scores, settings, room, pick_parent):
     return elites, [scores[i] for i in ranked[:settings["elites"]]], children[:wanted]
 
 
-def _record(history, population, scores, evaluations, **extra):
+def record_generation(history, population, scores, evaluations, **extra):
     best = max(range(len(population)), key=lambda i: scores[i])
     history.append({"gen": len(history), "best_score": scores[best], "best_genome": list(population[best]),
                     "evaluations": evaluations, "diversity": diversity(population), **extra})
 
 
-def _result(history, evaluations):
+def run_result(history, evaluations):
     last = history[-1]
     return {"best_genome": last["best_genome"], "best_score": last["best_score"], "history": history,
             "evaluations": evaluations}
@@ -119,10 +119,10 @@ def evolve(evaluate, gene_count, settings, seed, mapper=map, seeds=(), on_genera
 
     def record():
         if archive is None:
-            _record(history, population, scores, len(cache))
+            record_generation(history, population, scores, len(cache))
         else:
             best_score, best_genome = max(archive.values(), key=lambda entry: entry[0])
-            _record(history, population + [best_genome], scores + [best_score], len(cache), cells=len(archive))
+            record_generation(history, population + [best_genome], scores + [best_score], len(cache), cells=len(archive))
         if on_generation:
             on_generation(history[-1])
 
@@ -135,42 +135,4 @@ def evolve(evaluate, gene_count, settings, seed, mapper=map, seeds=(), on_genera
         population, scores = elites + children, elite_scores + cache.score(children)
         record()
         generations_without_gain = 0 if history[-1]["best_score"] > history[-2]["best_score"] else generations_without_gain + 1
-    return _result(history, len(cache))
-
-
-def evolve_qd(evaluate, gene_count, settings, seed, mapper=map, seeds=(), on_generation=None, stop=None, share=0.5):
-    """evolve() with a MAP-Elites archive supplying `share` of the parents."""
-    return evolve(evaluate, gene_count, settings, seed, mapper, seeds, on_generation, stop, archive_share=share)
-
-
-def random_search(evaluate, gene_count, settings, seed):
-    """Baseline: same budget and result shape; each "generation" is a batch of population_size samples."""
-    rng = random.Random(seed)
-    best_genome, best_score, evaluations, history = None, None, 0, []
-    while evaluations < settings["max_evaluations"]:
-        batch_size = min(settings["population_size"] - (settings["elites"] if history else 0),
-                         settings["max_evaluations"] - evaluations)
-        for genome in initialise(rng, batch_size, gene_count):
-            score = evaluate(genome)
-            if best_score is None or score > best_score:
-                best_genome, best_score = genome, score
-        evaluations += batch_size
-        _record(history, [best_genome], [best_score], evaluations)
-    return _result(history, evaluations)
-
-
-def hill_climb(evaluate, gene_count, settings, seed):
-    """(1+1) baseline: mutate every gene of the current best and keep the child if it is not worse."""
-    rng = random.Random(seed)
-    best_genome = initialise(rng, 1, gene_count)[0]
-    best_score, evaluations, history = evaluate(best_genome), 1, []
-    _record(history, [best_genome], [best_score], evaluations)
-    while evaluations < settings["max_evaluations"]:
-        child = mutate(rng, best_genome, 1.0, settings["mutation_sigma"])
-        score = evaluate(child)
-        evaluations += 1
-        if score >= best_score:
-            best_genome, best_score = child, score
-        if evaluations % settings["population_size"] == 0 or evaluations == settings["max_evaluations"]:
-            _record(history, [best_genome], [best_score], evaluations)
-    return _result(history, evaluations)
+    return run_result(history, len(cache))

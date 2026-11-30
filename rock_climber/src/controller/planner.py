@@ -1,155 +1,257 @@
-from functools import cache
+"""Move choice: which limb goes to which hold (or jumps to it), where the torso should be for it, and how good it is."""
 import math
+from dataclasses import dataclass, replace
+from functools import cache
 
 from src.body.contacts import contact_point, hand_point
-from src.body.kinematics import limb_root, solve_joint_angles
+from src.body.limbs import limb_root, solve_joint_angles
 from src.body.pose_search import search
-from src.controller import dyno, move_style
+from src.controller import jump
 from src.numeric import clamp
 
-# pure move choice: which limb goes to which hold, and where the torso should be for it
-
-REACH_SLACK = 0.35  # m, a hold this far beyond a limb's reach may still come in range by moving the torso
-REPOSITION_STEP = 0.15  # m, how far a reposition-only move shifts the torso toward the goal
-PROGRESS_SCALE = 0.3  # m of approach to the goal that scores a full progress point
-
-
-def point(world, limb, hid):
-    return contact_point(world["route"].holds[hid], limb, world["foot_radius"])
+REACH_SLACK_M = 0.35  # a hold this far beyond reach may still come in range by moving the torso
+REPOSITION_STEP_M = 0.15
+MIN_REPOSITION_M = 0.05
+PROGRESS_SCALE_M = 0.3  # approach to the goal that scores a full progress point
+LOOKAHEAD_MOVES = 4
 
 
-def supports_ok(supports):
-    # minimum support rule: at least one hand and two contacts stay on while a limb moves
-    return any(i < 2 for i in supports) and len(supports) >= 2
+@dataclass(frozen=True, slots=True)
+class PlannerView:
+    """What the planner sees when it chooses a move."""
+    t: float
+    pose: tuple
+    placed: list
+    contacts: list
+    loads: list
+    tips: list
+    anchors: list
+    goal: tuple
+    blocked: dict  # (limb, hold id) -> time until which that pair is skipped
+    visits: dict
+    armed_jump: str | None = None
+    has_caught: bool = False
 
 
-def _features(world, style, view, limb, hid, pose, supports):
+@dataclass(frozen=True, slots=True)
+class MoveOption:
+    limb: int | None  # None: move only the torso
+    hold: str | None
+    pose: tuple
+    score: float
+    features: dict
+    is_jump: bool = False
+    launch_pose: tuple | None = None
+
+
+def limb_target(world, limb, hold_id):
+    """Where the limb's tip sits on the hold."""
+    return contact_point(world["route"].holds[hold_id], limb, world["foot_radius"])
+
+
+def keeps_enough_support(supports):
+    """At least one hand and two contacts stay on while a limb moves."""
+    return any(limb < 2 for limb in supports) and len(supports) >= 2
+
+
+def held_points(view):
+    """{limb: anchor} for every limb on a hold."""
+    return {limb: view.anchors[limb] for limb, hold_id in enumerate(view.placed) if hold_id is not None}
+
+
+def is_blocked(view, limb, hold_id):
+    """True while this limb may not try this hold again."""
+    return view.blocked.get((limb, hold_id), -1) > view.t
+
+
+def move_features(world, style, view, limb, hold_id, pose, supports):
+    """The features a move is scored on; `supports` maps each staying limb to its hold."""
     holds, specs = world["route"].holds, world["specs"]
-    goal = view["goal"]
-    before = math.dist(view["pose"][:2], goal)
-    after = math.dist(pose[:2], goal)
-    f = {"progress": clamp((before - after) / PROGRESS_SCALE, -1.0, 1.0)}
-    if limb is None:  # reposition only
-        return dict(f, distance=0.0, capacity=0.0, support=0.0, future=0.0, revisit=0.0, **move_style.NONE)
-    spec, hold = specs[limb], holds[hid]
-    reach = spec.upper_length + spec.lower_length
-    f["distance"] = min(1.5, math.dist(view["tips"][limb], point(world, limb, hid)) / reach)
-    f["capacity"] = min(1.0, hold.capacity / (5 * world["weight"]))
-    f["support"] = min(1.0, sum(holds[h].capacity for h in supports.values()) / (10 * world["weight"]))
-    occupied = set(supports.values()) | {hid}
-    top = max(view["tips"][0][1], view["tips"][1][1])
-    future = 0
-    for other in holds.values():  # holds a hand could reach next from the new stance, above both hands now
-        if other.id in occupied or other.y <= top:
-            continue
-        if any(math.dist(limb_root(pose, specs[h]), hand_point(other)) <= specs[h].reach for h in (0, 1)):
-            future += 1
-    f["future"] = min(1.0, future / 4)
-    # grows by 0.5 per earlier visit, up to revisit_penalty_cap (V3: 1, so 2 visits and 20 looked alike; V4 evolves the cap)
-    f["revisit"] = min(style.revisit_penalty_cap, view["visits"].get((limb, hid), 0) / 2)
-    f.update(move_style.features(world, view, limb, hold, point(world, limb, hid), pose, supports))
-    return f
-
-
-def _score(style, view, limb, f, weight):
-    s = (style.progress_weight * f["progress"] - style.reach_distance_penalty * f["distance"] + style.hold_strength_weight * f["capacity"]
-         + style.support_strength_weight * f["support"] + style.next_holds_weight * f["future"] - style.revisit_penalty * f["revisit"])
-    s += move_style.score(style, f)
+    before, after = math.dist(view.pose[:2], view.goal), math.dist(pose[:2], view.goal)
+    features = {"progress": clamp((before - after) / PROGRESS_SCALE_M, -1.0, 1.0)}
     if limb is None:
-        return s
-    s += style.hand_move_bonus if limb < 2 else style.foot_move_bonus
-    s += style.unloaded_limb_bonus * (1 - min(1.0, view["loads"][limb] / weight))
-    s += 0.5 * style.right_side_bias * (1 if limb % 2 == 0 else -1)  # +1 favours right limbs
-    return s
+        return dict(features, distance=0.0, capacity=0.0, support=0.0, future=0.0, revisit=0.0,
+                    hold_size=0.0, crossing=0.0, extension=0.0)
+    spec, hold, target = specs[limb], holds[hold_id], limb_target(world, limb, hold_id)
+    features["distance"] = min(1.5, math.dist(view.tips[limb], target) / (spec.upper_length + spec.lower_length))
+    features["capacity"] = min(1.0, hold.capacity / (5 * world["weight"]))
+    features["support"] = min(1.0, sum(holds[held].capacity for held in supports.values()) / (10 * world["weight"]))
+    occupied = set(supports.values()) | {hold_id}
+    top_hand_y = max(view.tips[0][1], view.tips[1][1])
+    next_holds = sum(1 for other in holds.values() if other.id not in occupied and other.y > top_hand_y
+                     and any(math.dist(limb_root(pose, specs[hand]), hand_point(other)) <= specs[hand].reach
+                             for hand in (0, 1)))
+    features["future"] = min(1.0, next_holds / 4)
+    features["revisit"] = min(style.revisit_penalty_cap, view.visits.get((limb, hold_id), 0) / 2)
+    features["hold_size"] = clamp((hold.radius - 0.03) / 0.04, 0.0, 1.0)
+    partner = limb ^ 1
+    crosses = partner in supports and (target[0] < view.anchors[partner][0] if limb % 2 == 0
+                                       else target[0] > view.anchors[partner][0])
+    features["crossing"] = 1.0 if crosses else 0.0
+    hands = [hand for hand in supports if hand < 2]
+    features["extension"] = (sum(min(1.0, math.dist(limb_root(pose, specs[hand]), view.anchors[hand]) / specs[hand].reach)
+                                 for hand in hands) / len(hands)) if hands else 0.0
+    return features
+
+
+def move_score(style, view, limb, features, weight):
+    """How much the climbing style likes a move with these features."""
+    score = (style.progress_weight * features["progress"] - style.reach_distance_penalty * features["distance"]
+             + style.hold_strength_weight * features["capacity"] + style.support_strength_weight * features["support"]
+             + style.next_holds_weight * features["future"] - style.revisit_penalty * features["revisit"])
+    score += (style.big_hold_weight * features["hold_size"] - style.crossing_penalty * features["crossing"]
+              + style.straight_arm_bonus * features["extension"])
+    if limb is None:
+        return score
+    score += style.hand_move_bonus if limb < 2 else style.foot_move_bonus
+    score += style.unloaded_limb_bonus * (1 - min(1.0, view.loads[limb] / weight))
+    score += 0.5 * style.right_side_bias * (1 if limb % 2 == 0 else -1)
+    return score
 
 
 def tilt_for(style, pose, target):
-    # positive tilt leans the torso's top toward the side the limb is reaching to
+    """Torso lean for a reach: positive leans the top toward the side reached to."""
     side = 1 if target[0] >= pose[0] else -1
     return -side * style.reach_tilt_rad
 
 
-def candidates(world, style, view, *, lookahead=True):
-    # every legal (limb, hold) move with its reach pose, score and features, best first; plus reposition
-    placed = view["placed"]
-    attached = {i: h for i, h in enumerate(placed) if h is not None}
+def _option(world, style, view, limb, hold_id, pose, supports):
+    features = move_features(world, style, view, limb, hold_id, pose, supports)
+    return MoveOption(limb, hold_id, pose, move_score(style, view, limb, features, world["weight"]), features)
+
+
+def _reach_pose(style, view, specs, support_points, limb, target, solve):
+    x, y, angle = view.pose
+    targets = {**support_points, limb: target}
+    pose = search(specs, targets, (x, y + style.reach_lift_m, tilt_for(style, view.pose, target)),
+                  radius=0.45, step=0.075, solve=solve)
+    if pose is None and view.has_caught:  # after a catch the body hangs awkwardly: also try a few plain tilts
+        for torso_angle in dict.fromkeys((angle, 0.0, -0.3, 0.3)):
+            pose = search(specs, targets, (x, y, torso_angle), radius=0.2, step=0.04, solve=solve)
+            if pose is not None:
+                break
+    return pose
+
+
+def hold_moves(world, style, view, solve):
+    """Every legal static move of one limb to a free hold, with its reach pose and score."""
+    specs, holds = world["specs"], world["route"].holds
+    attached = {limb: hold_id for limb, hold_id in enumerate(view.placed) if hold_id is not None}
     occupied = set(attached.values())
-    specs, out = world["specs"], []
-    @cache
-    def solve(pose, limb, target):
-        return solve_joint_angles(pose, specs[limb], target)
-
-    x, y, th = view["pose"]
-    after_finish = view.get("after_finish", False)
-    live = set(i for i, h in enumerate(view.get("contacts", placed)) if h is not None) if after_finish else set(attached)
+    bearing = ({limb for limb, hold_id in enumerate(view.contacts) if hold_id is not None} if view.has_caught
+               else set(attached))
+    options = []
     for limb in range(4):
-        supports = {i: h for i, h in attached.items() if i != limb}
-        live_supports = {i for i in supports if i in live}
-        recovering = after_finish and limb not in attached and any(i < 2 for i in live_supports)
-        if not recovering and not supports_ok(live_supports):
+        supports = {other: hold_id for other, hold_id in attached.items() if other != limb}
+        bearing_supports = {other for other in supports if other in bearing}
+        regrabbing = view.has_caught and limb not in attached and any(other < 2 for other in bearing_supports)
+        if not regrabbing and not keeps_enough_support(bearing_supports):
             continue
-        base = {i: view["anchors"][i] for i in supports}  # where each support actually is, not the hold centre
-        r = limb_root(view["pose"], specs[limb])
-        for hid in sorted(world["route"].holds):
-            if hid in occupied or view["blocked"].get((limb, hid), -1) > view["t"]:
+        support_points = {other: view.anchors[other] for other in supports}
+        root = limb_root(view.pose, specs[limb])
+        for hold_id in sorted(holds):
+            if hold_id in occupied or is_blocked(view, limb, hold_id) or (limb < 2 and holds[hold_id].kind == "foot"):
                 continue
-            if limb < 2 and world["route"].holds[hid].kind == "foot":
+            target = limb_target(world, limb, hold_id)
+            if math.dist(root, target) > specs[limb].reach + REACH_SLACK_M:
                 continue
-            target = point(world, limb, hid)
-            if math.dist(r, target) > specs[limb].reach + REACH_SLACK:
-                continue
-            pose = search(specs, {**base, limb: target}, (x, y + style.reach_lift_m, tilt_for(style, view["pose"], target)),
-                          radius=0.45, step=0.075, solve=solve)
-            if pose is None and after_finish:
-                for angle in dict.fromkeys((th, 0.0, -0.3, 0.3)):
-                    pose = search(specs, {**base, limb: target}, (x, y, angle), radius=0.2, step=0.04, solve=solve)
-                    if pose is not None:
-                        break
-            if pose is None:
-                continue
-            f = _features(world, style, view, limb, hid, pose, supports)
-            out.append({"limb": limb, "hold": hid, "pose": pose, "score": _score(style, view, limb, f, world["weight"]), "features": f})
-    if not lookahead:
-        return out
-    out += dyno.candidates(world, style, view, attached, {(c["limb"], c["hold"]) for c in out},
-                         lambda limb, hid, pose, supports: _features(world, style, view, limb, hid, pose, supports),
-                         lambda limb, f: _score(style, view, limb, f, world["weight"]))
-    if len(attached) >= 3:
-        gx, gy = view["goal"]
-        d = math.dist((x, y), (gx, gy)) or 1.0
-        prefer = (x + REPOSITION_STEP * (gx - x) / d, y + REPOSITION_STEP * (gy - y) / d, th)
-        pose = search(specs, {i: view["anchors"][i] for i in attached}, prefer, radius=0.2, step=0.05, solve=solve)
-        if pose is not None and math.dist(pose[:2], (x, y)) > 0.05:
-            f = _features(world, style, view, None, None, pose, attached)
-            out.append({"limb": None, "hold": None, "pose": pose, "score": _score(style, view, None, f, world["weight"]), "features": f})
-    # deterministic: best score, then hands before feet, then hold id
-    ranked = sorted(out, key=lambda c: (-c["score"], 9 if c["limb"] is None else c["limb"], c["hold"] or ""))
+            pose = _reach_pose(style, view, specs, support_points, limb, target, solve)
+            if pose is not None:
+                options.append(_option(world, style, view, limb, hold_id, pose, supports))
+    return options
 
-    if after_finish:
-        highest = max((world["route"].holds[h].y for i, h in attached.items() if i < 2), default=y)
-        for move in ranked[:4]:
-            limb = move["limb"]
-            if limb is None or limb < 2 or move.get("dyno"):
+
+def jump_moves(world, style, view, offered):
+    """Hand holds out of static reach that a leg drive could bring within reach; `offered` = pairs already offered."""
+    if style.jump_willingness <= 0:
+        return []
+    holds = world["route"].holds
+    attached = {limb: hold_id for limb, hold_id in enumerate(view.placed) if hold_id is not None}
+    occupied = set(attached.values())
+    held = held_points(view)
+    options = []
+    for hand in (0, 1):
+        supports = {other: hold_id for other, hold_id in attached.items() if other != hand}
+        if not jump.can_launch(hand, supports):
+            continue
+        hand_at = view.anchors[hand] if hand in attached else view.tips[hand]
+        for hold_id in sorted(holds):
+            if hand not in attached and hold_id != view.armed_jump:
                 continue
-            projected = list(placed)
-            anchors = list(view["anchors"])
-            projected[limb] = move["hold"]
-            anchors[limb] = point(world, limb, move["hold"])
-            next_view = dict(view, pose=move["pose"], placed=projected, contacts=projected, anchors=anchors, tips=anchors)
-            if any(next_move["limb"] < 2 and world["route"].holds[next_move["hold"]].y > highest
-                   for next_move in candidates(world, style, next_view, lookahead=False)):
-                return [move] + [other for other in ranked if other is not move]
+            if (hold_id in occupied or (hand, hold_id) in offered or is_blocked(view, hand, hold_id)
+                    or holds[hold_id].kind == "foot"):
+                continue
+            target = hand_point(holds[hold_id])
+            if target[1] <= hand_at[1]:
+                continue
+            poses = jump.launch_and_peak(world["specs"], held, view.pose, hand, target)
+            if poses is None:
+                continue
+            launch, peak = poses
+            features = move_features(world, style, view, hand, hold_id, peak, supports)
+            score = move_score(style, view, hand, features, world["weight"]) - jump.JUMP_COST * (1 - style.jump_willingness)
+            options.append(MoveOption(hand, hold_id, jump.drive_target(launch), score, features, True, launch))
+    return options
+
+
+def reposition_move(world, style, view, solve):
+    """Shift the torso a step toward the goal keeping every hold, if three or more limbs are on."""
+    held = held_points(view)
+    if len(held) < 3:
+        return None
+    x, y, angle = view.pose
+    goal_x, goal_y = view.goal
+    distance = math.dist((x, y), (goal_x, goal_y)) or 1.0
+    prefer = (x + REPOSITION_STEP_M * (goal_x - x) / distance, y + REPOSITION_STEP_M * (goal_y - y) / distance, angle)
+    pose = search(world["specs"], held, prefer, radius=0.2, step=0.05, solve=solve)
+    if pose is None or math.dist(pose[:2], (x, y)) <= MIN_REPOSITION_M:
+        return None
+    return _option(world, style, view, None, None, pose, {})
+
+
+def rank(options):
+    """Best score first, then hands before feet, then hold id."""
+    return sorted(options, key=lambda option: (-option.score, 9 if option.limb is None else option.limb, option.hold or ""))
+
+
+def prefer_unlocking(world, style, view, ranked, solve):
+    """Move to the front the first of the top foot moves after which a hand could reach a higher hold."""
+    holds = world["route"].holds
+    highest = max((holds[hold_id].y for limb, hold_id in enumerate(view.placed[:2]) if hold_id is not None),
+                  default=view.pose[1])
+    for option in ranked[:LOOKAHEAD_MOVES]:
+        if option.limb is None or option.limb < 2 or option.is_jump:
+            continue
+        placed, anchors = list(view.placed), list(view.anchors)
+        placed[option.limb] = option.hold
+        anchors[option.limb] = limb_target(world, option.limb, option.hold)
+        after = replace(view, pose=option.pose, placed=placed, contacts=placed, anchors=anchors, tips=anchors)
+        if any(following.limb < 2 and holds[following.hold].y > highest
+               for following in hold_moves(world, style, after, solve)):
+            return [option] + [other for other in ranked if other is not option]
     return ranked
 
 
+def candidates(world, style, view):
+    """Every legal move, best first."""
+    specs = world["specs"]
+    solve = cache(lambda pose, limb, target: solve_joint_angles(pose, specs[limb], target))  # one decision only
+    options = hold_moves(world, style, view, solve)
+    options += jump_moves(world, style, view, {(option.limb, option.hold) for option in options})
+    reposition = reposition_move(world, style, view, solve)
+    if reposition is not None:
+        options.append(reposition)
+    ranked = rank(options)
+    return prefer_unlocking(world, style, view, ranked, solve) if view.has_caught else ranked
+
+
 def prepare_pose(world, style, view, move):
-    # before letting go: a pose that keeps every current contact, nearest the reach pose shifted onto the
-    # supports that stay and lowered by the crouch
-    pts = {i: view["anchors"][i] for i, h in enumerate(view["placed"]) if h is not None}
-    stay = [pts[i] for i in pts if i != move["limb"]]
-    cx = sum(q[0] for q in stay) / len(stay) if stay else view["pose"][0]
-    rx, ry, rth = move["pose"]
-    side = 1 if cx >= rx else -1
-    drop = world["leg_length"] * (1 - math.cos(style.prepare_knee_bend_rad / 2))  # hip-to-foot shortening from bending the knee
-    prefer = (rx + side * style.prepare_shift_m, ry - drop, rth)
-    return search(world["specs"], pts, prefer, radius=0.45, step=0.05) or view["pose"]
+    """Before letting go: a pose keeping every hold, shifted toward the staying supports and lowered by the knee bend."""
+    held = held_points(view)
+    staying = [held[limb] for limb in held if limb != move.limb]
+    centre_x = sum(point[0] for point in staying) / len(staying) if staying else view.pose[0]
+    reach_x, reach_y, reach_angle = move.pose
+    side = 1 if centre_x >= reach_x else -1
+    drop = world["leg_length"] * (1 - math.cos(style.prepare_knee_bend_rad / 2))
+    prefer = (reach_x + side * style.prepare_shift_m, reach_y - drop, reach_angle)
+    return search(world["specs"], held, prefer, radius=0.45, step=0.05) or view.pose

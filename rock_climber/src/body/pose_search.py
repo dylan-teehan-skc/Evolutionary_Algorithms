@@ -1,52 +1,58 @@
+"""Torso pose search: the nearest torso pose from which every limb reaches its target."""
 import math
 from functools import lru_cache
 
 from src.body.contacts import contact_point
-from src.body.kinematics import solve_joint_angles
+from src.body.limbs import solve_joint_angles
 
 
 def angles_for(specs, targets, pose, prefer=None):
-    # {limb: (q1, q2)} reaching every target from this torso pose, or None if any limb cannot
-    out = {}
-    for i, p in targets.items():
-        q = solve_joint_angles(pose, specs[i], p, prefer and prefer.get(i))
-        if q is None:
+    """{limb: (q1, q2)} reaching every target from this torso pose, or None if any limb cannot."""
+    angles = {}
+    for limb, target in targets.items():
+        limb_angles = solve_joint_angles(pose, specs[limb], target, prefer and prefer.get(limb))
+        if limb_angles is None:
             return None
-        out[i] = q
-    return out
+        angles[limb] = limb_angles
+    return angles
 
 
 def _grid(centre, radius, step):
     return _sorted_grid(float(centre[0]), float(centre[1]), radius, step)
 
 
-@lru_cache(maxsize=4096)  # pure: the planner asks for the same grid for every limb and hold it scores in one decision
-def _sorted_grid(cx, cy, radius, step):
-    centre = (cx, cy)
-    n = int(round(radius / step))
-    cells = [(centre[0] + i * step, centre[1] + j * step) for i in range(-n, n + 1) for j in range(-n, n + 1)]
-    return tuple(sorted(cells, key=lambda c: (math.dist(c, centre), c)))  # nearest first, deterministic ties
+# cached: the planner asks for the same grid for every limb and hold it scores in one decision
+@lru_cache(maxsize=4096)
+def _sorted_grid(centre_x, centre_y, radius, step):
+    """Grid cells nearest the centre first, ties broken by position so the order is deterministic."""
+    centre = (centre_x, centre_y)
+    cells_each_side = int(round(radius / step))
+    cells = [(centre[0] + i * step, centre[1] + j * step)
+             for i in range(-cells_each_side, cells_each_side + 1) for j in range(-cells_each_side, cells_each_side + 1)]
+    return tuple(sorted(cells, key=lambda cell: (math.dist(cell, centre), cell)))
 
 
 def search(specs, targets, prefer, radius=0.4, step=0.05, *, solve=None):
-    # the feasible torso pose nearest `prefer` (x, y, angle; angle held fixed), else None
+    """The feasible torso pose nearest `prefer` (x, y, angle; angle held fixed), else None."""
     if solve is None:
         solve = lambda pose, limb, target: solve_joint_angles(pose, specs[limb], target)
     for x, y in _grid(prefer, radius, step):
         pose = (x, y, prefer[2])
-        if all(solve(pose, limb, point) is not None for limb, point in targets.items()):
+        if all(solve(pose, limb, target) is not None for limb, target in targets.items()):
             return pose
     return None
 
 
 def targets(route, holds_by_limb, foot_radius):
-    # {limb: point} where each limb's tip sits on its hold: hands on the hold, feet resting on its ledge
-    return {i: contact_point(route.holds[h], i, foot_radius) for i, h in holds_by_limb.items() if h is not None}
+    """{limb: point} where each limb's tip sits on its hold: hands on the hold, feet resting on its ledge."""
+    return {limb: contact_point(route.holds[hold_id], limb, foot_radius)
+            for limb, hold_id in holds_by_limb.items() if hold_id is not None}
 
 
 def start_pose(specs, route, foot_radius):
-    # torso placed over the start holds, between hands and feet
-    pts = targets(route, dict(enumerate(route.start)), foot_radius)
-    cx = sum(p[0] for p in pts.values()) / 4
-    cy = (pts[0][1] + pts[1][1] + pts[2][1] + pts[3][1]) / 4
-    return search(specs, pts, (cx, cy, 0.0), radius=0.6)
+    """Torso pose over the start holds, centred between hands and feet."""
+    points = targets(route, dict(enumerate(route.start)), foot_radius)
+    centre_x = sum(x for x, _ in points.values()) / 4
+    # chained + on purpose: sum() rounds differently and would move the start pose
+    centre_y = (points[0][1] + points[1][1] + points[2][1] + points[3][1]) / 4
+    return search(specs, points, (centre_x, centre_y, 0.0), radius=0.6)
