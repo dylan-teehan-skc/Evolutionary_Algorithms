@@ -3,8 +3,10 @@ import math
 import pymunk
 
 from src.body.contacts import LEDGE_RADIUS, can_grip, foot_pushes, foot_slipped, hand_breaks, saturated
-from src.body.kinematics import fk, limbs, root
-from src.body.stance import angles_for, start_pose, targets
+from src.body.kinematics import limb_points, limb_root
+from src.body.limbs import limb_specs
+from src.body.pose_search import angles_for, start_pose, targets
+from src.numeric import clamp
 
 FOOT, LEDGE = 1, 2
 FOOT_FILTER = pymunk.ShapeFilter(categories=0b01, mask=0b10)  # feet touch ledges only, never each other
@@ -18,7 +20,7 @@ class Climber:
         self.config, self.route = config, route
         body, c = config["body"], config["contacts"]
         self.c, self.h = c, body["dt"] / body["substeps"]
-        self.specs = limbs(body)
+        self.specs = limb_specs(body)
         pose = start_pose(self.specs, route, body["foot_radius"])
         if pose is None:
             raise ValueError(f"route {route['name']}: no torso pose reaches all four start holds")
@@ -45,21 +47,21 @@ class Climber:
         for i, spec in enumerate(self.specs):
             arm = i < 2
             q1, q2 = q[i]
-            mid, tip = fk(pose, spec, q1, q2)
-            r = root(pose, spec)
+            mid, tip = limb_points(pose, spec, q1, q2)
+            r = limb_root(pose, spec)
             upper = segment(body["upper_arm" if arm else "thigh"], r, mid, th + q1)
             lower = segment(body["forearm" if arm else "shin"], mid, tip, th + q1 + q2)
             self.parts += [upper, lower]
             self.limbs.append((upper, lower, 1 if arm else -1))  # far end at local +y for arms, -y for legs
             force = body["arm_motor_max_force" if arm else "leg_motor_max_force"]
             for k, (parent, child, at) in enumerate(((self.torso, upper, r), (upper, lower, mid))):
-                lo, hi = spec["limits"][k]
+                lo, hi = spec.joint_limits[k]
                 motor = pymunk.SimpleMotor(parent, child, 0.0)
                 motor.max_force = force
                 space.add(pymunk.PivotJoint(parent, child, at), pymunk.RotaryLimitJoint(parent, child, lo, hi), motor)
                 self.motors.append(motor)
             # forearm/shin-to-torso limit: the anatomy the two joint limits alone allow to break
-            space.add(pymunk.RotaryLimitJoint(self.torso, lower, *spec["tip_limits"]))
+            space.add(pymunk.RotaryLimitJoint(self.torso, lower, *spec.tip_limits))
             if not arm:
                 foot = pymunk.Circle(lower, body["foot_radius"], (0, -self.half[lower]))
                 foot.collision_type, foot.filter, foot.friction = FOOT, FOOT_FILTER, c["foot_friction"]
@@ -139,7 +141,7 @@ class Climber:
         # rates: one per joint in JOINTS order, positive raises the joint angle; slack limbs get weak motors
         body = self.config["body"]
         for j, (m, r) in enumerate(zip(self.motors, rates)):
-            m.rate = -max(-body["motor_max_rate"], min(body["motor_max_rate"], r))
+            m.rate = -clamp(r, -body["motor_max_rate"], body["motor_max_rate"])
             full = body["arm_motor_max_force" if j < 4 else "leg_motor_max_force"]
             m.max_force = body["slack_motor_force"] if j // 2 in slack else full
         self.foot_force = [0.0] * 4
@@ -237,7 +239,7 @@ class Climber:
     def roots(self):
         # shoulder and hip points, for drawing the torso cross-bars
         pose = (self.torso.position.x, self.torso.position.y, self.torso.angle)
-        return [root(pose, s) for s in self.specs]
+        return [limb_root(pose, s) for s in self.specs]
 
     def mass(self):
         return sum(p.mass for p in self.parts)

@@ -1,6 +1,7 @@
 import math
 
-from src.body.kinematics import ik_toward, root
+from src.body.kinematics import limb_root, solve_joint_angles_toward
+from src.numeric import clamp
 
 # Move preferences (added in V2): hold size, crossing, straight arms, free-leg free_leg_counterbalance. All off at 0.
 
@@ -10,7 +11,7 @@ NONE = {"hold_size": 0.0, "crossing": 0.0, "extension": 0.0}  # features of a re
 
 def features(world, view, limb, hold, target, pose, supports):
     specs = world["specs"]
-    f = {"hold_size": max(0.0, min(1.0, (hold["r"] - 0.03) / 0.04))}
+    f = {"hold_size": clamp((hold["r"] - 0.03) / 0.04, 0.0, 1.0)}
     partner = limb ^ 1  # right hand <-> left hand, right foot <-> left foot
     if partner in supports:
         px = view["anchors"][partner][0]
@@ -18,7 +19,7 @@ def features(world, view, limb, hold, target, pose, supports):
     else:
         f["crossing"] = 0.0
     hands = [i for i in supports if i < 2]  # how straight the supporting arms hang in the new stance
-    f["extension"] = (sum(min(1.0, math.dist(root(pose, specs[i]), view["anchors"][i]) / specs[i]["reach"])
+    f["extension"] = (sum(min(1.0, math.dist(limb_root(pose, specs[i]), view["anchors"][i]) / specs[i].reach)
                           for i in hands) / len(hands)) if hands else 0.0
     return f
 
@@ -37,9 +38,9 @@ def flag(style, world, obs, sp, hold, q):
     for i in (2, 3):
         if obs["placed"][i] is None:
             spec = world["specs"][i]
-            hx, hy = root(sp, spec)
+            hx, hy = limb_root(sp, spec)
             target = (hx + away * FLAG_OUT * style.free_leg_counterbalance, hy - FLAG_DROP)
-            got = ik_toward(sp, spec, target, (obs["angles"][2 * i], obs["angles"][2 * i + 1]))
+            got = solve_joint_angles_toward(sp, spec, target, (obs["angles"][2 * i], obs["angles"][2 * i + 1]))
             if got is not None:
                 q[2 * i:2 * i + 2] = got
     return q

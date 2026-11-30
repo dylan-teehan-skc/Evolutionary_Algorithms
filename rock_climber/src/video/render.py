@@ -6,6 +6,7 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"  # headless: must be set before pygame i
 
 import imageio_ffmpeg
 import pygame
+from src.numeric import clamp
 
 # flat cartoon climbing-gym look: plain grey wall, sparse bolt dots, ropes, big smooth coloured holds.
 # Hold colours checked with the dataviz validator: every one >= 3:1 contrast against WALL.
@@ -35,7 +36,7 @@ class Camera:
 
 
 def _shade(c, f):
-    return tuple(max(0, min(255, int(v * f))) for v in c)
+    return tuple(clamp(int(v * f), 0, 255) for v in c)
 
 
 def _blob(rng, cx, cy, r):

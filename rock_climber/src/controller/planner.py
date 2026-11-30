@@ -1,10 +1,11 @@
 from functools import cache
 import math
 
-from src.body.contacts import foot_point, hand_point
-from src.body.kinematics import ik, root
-from src.body.stance import search
+from src.body.contacts import contact_point, hand_point
+from src.body.kinematics import limb_root, solve_joint_angles
+from src.body.pose_search import search
 from src.controller import dyno, move_style
+from src.numeric import clamp
 
 # pure move choice: which limb goes to which hold, and where the torso should be for it
 
@@ -14,8 +15,7 @@ PROGRESS_SCALE = 0.3  # m of approach to the goal that scores a full progress po
 
 
 def point(world, limb, hid):
-    hold = world["route"]["holds"][hid]
-    return hand_point(hold) if limb < 2 else foot_point(hold, world["foot_radius"])
+    return contact_point(world["route"]["holds"][hid], limb, world["foot_radius"])
 
 
 def supports_ok(supports):
@@ -28,11 +28,11 @@ def _features(world, style, view, limb, hid, pose, supports):
     goal = view["goal"]
     before = math.dist(view["pose"][:2], goal)
     after = math.dist(pose[:2], goal)
-    f = {"progress": max(-1.0, min(1.0, (before - after) / PROGRESS_SCALE))}
+    f = {"progress": clamp((before - after) / PROGRESS_SCALE, -1.0, 1.0)}
     if limb is None:  # reposition only
         return dict(f, distance=0.0, capacity=0.0, support=0.0, future=0.0, revisit=0.0, **move_style.NONE)
     spec, hold = specs[limb], holds[hid]
-    reach = spec["l1"] + spec["l2"]
+    reach = spec.upper_length + spec.lower_length
     f["distance"] = min(1.5, math.dist(view["tips"][limb], point(world, limb, hid)) / reach)
     f["capacity"] = min(1.0, hold["capacity"] / (5 * world["weight"]))
     f["support"] = min(1.0, sum(holds[h]["capacity"] for h in supports.values()) / (10 * world["weight"]))
@@ -42,7 +42,7 @@ def _features(world, style, view, limb, hid, pose, supports):
     for other in holds.values():  # holds a hand could reach next from the new stance, above both hands now
         if other["id"] in occupied or other["y"] <= top:
             continue
-        if any(math.dist(root(pose, specs[h]), hand_point(other)) <= specs[h]["reach"] for h in (0, 1)):
+        if any(math.dist(limb_root(pose, specs[h]), hand_point(other)) <= specs[h].reach for h in (0, 1)):
             future += 1
     f["future"] = min(1.0, future / 4)
     # grows by 0.5 per earlier visit, up to revisit_penalty_cap (V3: 1, so 2 visits and 20 looked alike; V4 evolves the cap)
@@ -77,7 +77,7 @@ def candidates(world, style, view, *, lookahead=True):
     specs, out = world["specs"], []
     @cache
     def solve(pose, limb, target):
-        return ik(pose, specs[limb], target)
+        return solve_joint_angles(pose, specs[limb], target)
 
     x, y, th = view["pose"]
     after_finish = view.get("after_finish", False)
@@ -89,14 +89,14 @@ def candidates(world, style, view, *, lookahead=True):
         if not recovering and not supports_ok(live_supports):
             continue
         base = {i: view["anchors"][i] for i in supports}  # where each support actually is, not the hold centre
-        r = root(view["pose"], specs[limb])
+        r = limb_root(view["pose"], specs[limb])
         for hid in sorted(world["route"]["holds"]):
             if hid in occupied or view["blocked"].get((limb, hid), -1) > view["t"]:
                 continue
             if limb < 2 and world["route"]["holds"][hid]["kind"] == "foot":
                 continue
             target = point(world, limb, hid)
-            if math.dist(r, target) > specs[limb]["reach"] + REACH_SLACK:
+            if math.dist(r, target) > specs[limb].reach + REACH_SLACK:
                 continue
             pose = search(specs, {**base, limb: target}, (x, y + style.reach_lift_m, tilt_for(style, view["pose"], target)),
                           radius=0.45, step=0.075, solve=solve)

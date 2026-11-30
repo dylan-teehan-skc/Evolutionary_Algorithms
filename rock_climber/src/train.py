@@ -22,7 +22,7 @@ from src.video.clips import improved_generations, next_version, spread
 from src.scoring.fitness import score as standard_score
 from src.controller.genome import GENOME_LENGTH, GENOME_VERSIONS, extend
 from src.walls.routes import load, problems
-from src.body.kinematics import limbs
+from src.body.limbs import limb_specs
 from src.walls.routes import from_dict
 from src.ga.stages import stage_routes
 from src.ga.evolution import evolve, evolve_islands, evolve_qd
@@ -63,7 +63,7 @@ def main():
 
     route = load(Path(args.route))
     if args.resume_after:
-        route = from_dict(stage_routes(json.loads(Path(args.route).read_text()), limbs(config["body"]),
+        route = from_dict(stage_routes(json.loads(Path(args.route).read_text()), limb_specs(config["body"]),
                                        config["body"]["foot_radius"], [args.resume_after], route["seconds"])[0])
     if invalid := problems(route):
         ap.error(", ".join(invalid))
@@ -85,7 +85,7 @@ def main():
         score = partial(evaluate_flow, config, route, fastest_finish=args.fastest_finish)
     if args.stages:
         raw = json.loads(Path(args.route).read_text())
-        stages = [from_dict(r) for r in stage_routes(raw, limbs(config["body"]), config["body"]["foot_radius"],
+        stages = [from_dict(r) for r in stage_routes(raw, limb_specs(config["body"]), config["body"]["foot_radius"],
                                                      args.stages, args.stage_seconds)]
         score = partial(evaluate_staged, config, route, stages, args.stage_weight)
     replay = lru_cache(maxsize=2)(lambda genome: run_episode(config, route, list(genome)))

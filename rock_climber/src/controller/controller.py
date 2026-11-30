@@ -2,7 +2,8 @@ import math
 
 from src.controller.motors import hold_rates, servo, twist_toward
 from src.controller import dyno, move_style
-from src.body.kinematics import ik_toward, limbs
+from src.body.kinematics import solve_joint_angles_toward
+from src.body.limbs import limb_specs
 from src.controller.planner import candidates, point, prepare_pose, supports_ok
 
 # pure adaptive controller: observe -> choose limb and hold -> prepare -> release -> reach -> attach -> stabilise.
@@ -23,7 +24,7 @@ TORSO_GAIN = 4.0  # 1/s, torso velocity per metre (or radian) of setpoint error
 def make_world(config, route):
     body = config["body"]
     mass = body["torso"]["mass"] + 2 * sum(body[k]["mass"] for k in ("upper_arm", "forearm", "thigh", "shin"))
-    return {"route": route, "specs": limbs(body), "foot_radius": body["foot_radius"],
+    return {"route": route, "specs": limb_specs(body), "foot_radius": body["foot_radius"],
             "weight": mass * -body["gravity"], "leg_length": body["thigh"]["length"] + body["shin"]["length"],
             "max_rate": body["motor_max_rate"], "checkpoints": route["checkpoints"]}
 
@@ -78,7 +79,7 @@ def _free_targets(style, world, state, obs, sp):
         now = (obs["angles"][2 * moving], obs["angles"][2 * moving + 1])
         # a leg drive's setpoint races ahead of the body, so a dyno's hand aims from where the torso really is
         frame = obs["torso"] if state["phase"] == "drive" else sp
-        got = ik_toward(frame, spec, _aim(world, state, obs, moving), now)
+        got = solve_joint_angles_toward(frame, spec, _aim(world, state, obs, moving), now)
         if got is not None:
             q[2 * moving:2 * moving + 2] = got
         if moving < 2:

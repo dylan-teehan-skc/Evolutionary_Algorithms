@@ -1,9 +1,10 @@
 import math
 import random
 
-from src.body.contacts import foot_point, hand_point
+from src.body.contacts import contact_point, hand_point
 from src.walls.routes import from_dict, scatter
-from src.body.stance import search
+from src.body.pose_search import search
+from src.numeric import clamp
 
 # pure route setting: a line of holds a static climber can always follow, getting harder with height,
 # ending in a gap only a dynamic move crosses. Checked with the same stance search the planner uses.
@@ -24,7 +25,7 @@ BUTTON_ABOVE = 0.4  # m, FINISH button above the highest hand hold
 
 
 def _pitch(y, easy, hard, hard_from, hard_to):
-    f = max(0.0, min(1.0, (y - hard_from) / (hard_to - hard_from)))
+    f = clamp((y - hard_from) / (hard_to - hard_from), 0.0, 1.0)
     return easy + f * (hard - easy), f
 
 
@@ -55,8 +56,7 @@ def route_line(seed, top, easy_step, hard_step, hard_from, hard_to, name="line",
 
 
 def _point(route, limb, hid, foot_radius):
-    hold = route["holds"][hid]
-    return hand_point(hold) if limb < 2 else foot_point(hold, foot_radius)
+    return contact_point(route["holds"][hid], limb, foot_radius)
 
 
 def climb_statically(specs, foot_radius, route, rounds=200, log=None):
@@ -123,17 +123,17 @@ def _column_section(rng, side, y, top, k0, wall_top):
 
 def dyno_reach(specs, foot_radius, route, placed, pose, hid):
     # the hand that could catch `hid` with a dyno from this stance (same geometry as dyno.candidates), else None
-    from src.body.kinematics import root
+    from src.body.kinematics import limb_root
     from src.controller.dyno import LAUNCH_SHIFT, LAUNCH_UP, RISE
     pts = {i: _point(route, i, h, foot_radius) for i, h in enumerate(placed)}
     target = hand_point(route["holds"][hid])
     x, y, th = pose
-    dx = max(-LAUNCH_SHIFT, min(LAUNCH_SHIFT, target[0] - x))
+    dx = clamp(target[0] - x, -LAUNCH_SHIFT, LAUNCH_SHIFT)
     launch = search(specs, pts, (x + dx, y + LAUNCH_UP, th), radius=LAUNCH_UP, step=0.05)
     if launch is None:
         return None
     top = (launch[0], launch[1] + RISE, launch[2])
-    return next((hand for hand in (0, 1) if math.dist(root(top, specs[hand]), target) <= specs[hand]["reach"] - DYNO_MARGIN),
+    return next((hand for hand in (0, 1) if math.dist(limb_root(top, specs[hand]), target) <= specs[hand].reach - DYNO_MARGIN),
                 None)
 
 

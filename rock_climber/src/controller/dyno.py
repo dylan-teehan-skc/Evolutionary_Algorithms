@@ -2,8 +2,9 @@ import math
 from dataclasses import replace
 
 from src.body.contacts import hand_point
-from src.body.kinematics import root
-from src.body.stance import search
+from src.body.kinematics import limb_root
+from src.body.pose_search import search
+from src.numeric import clamp
 
 # The dyno (added in V3): crouch, drive the legs up, release the reaching hand, catch near the top of the motion.
 # No launch impulse: only the motors. jump_willingness = 0 (the default) turns it off.
@@ -42,13 +43,13 @@ def candidates(world, style, view, attached, static, features, score):
             hand_pos = view["anchors"][hand] if hand in attached else view["tips"][hand]
             if target[1] <= hand_pos[1]:
                 continue  # dynos go up
-            dx = max(-LAUNCH_SHIFT, min(LAUNCH_SHIFT, target[0] - x))
+            dx = clamp(target[0] - x, -LAUNCH_SHIFT, LAUNCH_SHIFT)
             # launch from the highest stance that keeps all four contacts (nearest-first search from above)
             launch = search(specs, everyone, (x + dx, y + LAUNCH_UP, th), radius=LAUNCH_UP, step=0.05)
             if launch is None:
                 continue
             top = (launch[0], launch[1] + RISE, launch[2])
-            if math.dist(root(top, specs[hand]), target) > specs[hand]["reach"]:
+            if math.dist(limb_root(top, specs[hand]), target) > specs[hand].reach:
                 continue
             f = features(hand, hid, top, supports)
             aim = (launch[0], launch[1] + DRIVE, launch[2])
@@ -69,9 +70,9 @@ def drive_speed(style):
 
 
 def final_jump_params(style):
-    return replace(style, jump_crouch_m=max(0.0, min(0.15, style.jump_crouch_m + style.final_jump_crouch_offset_m)),
-                jump_leg_speed=max(0.3, min(1.0, style.jump_leg_speed + style.final_jump_leg_speed_offset)),
-                jump_release_delay_seconds=max(0.0, min(0.3, style.jump_release_delay_seconds + style.final_jump_release_offset_seconds)))
+    return replace(style, jump_crouch_m=clamp(style.jump_crouch_m + style.final_jump_crouch_offset_m, 0.0, 0.15),
+                jump_leg_speed=clamp(style.jump_leg_speed + style.final_jump_leg_speed_offset, 0.3, 1.0),
+                jump_release_delay_seconds=clamp(style.jump_release_delay_seconds + style.final_jump_release_offset_seconds, 0.0, 0.3))
 
 
 def moving(state):

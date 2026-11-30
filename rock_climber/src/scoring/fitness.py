@@ -1,4 +1,5 @@
 import math
+from src.numeric import clamp
 
 
 def flow_score(run, checkpoint_count, fastest_finish=False):
@@ -71,7 +72,7 @@ def partial(trace, checkpoints, done, start):
     for f in trace:
         if f["t"] >= after and supported(f):
             best = min(best, math.dist(f["torso"], target))
-    return max(0.0, min(1.0, (gap - best) / gap)) if gap > 0 else 0.0
+    return clamp((gap - best) / gap, 0.0, 1.0) if gap > 0 else 0.0
 
 
 def quality(run, checkpoints, cfg, done):

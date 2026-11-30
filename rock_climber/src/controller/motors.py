@@ -1,6 +1,7 @@
 import math
 
-from src.body.kinematics import fk, root
+from src.body.kinematics import limb_points, limb_root
+from src.numeric import clamp
 
 DAMPING = 0.02  # m^2, damped least squares applied only near a straight limb
 SINGULAR = 0.02  # m^2, |det J| below which damping fades in
@@ -12,7 +13,7 @@ def servo(target, angle, speed, kp, kd, max_rate):
     # velocity command toward a joint target, capped at the motor's rate. The motors are velocity sources, so
     # `speed` is last tick's command; the textbook kp*e - kd*speed then oscillates for kd >= 1. Here kd blends
     # in the current speed instead (command smoothing), the velocity-motor form of damping: stable for kd >= 0.
-    return max(-max_rate, min(max_rate, (kp * (target - angle) + kd * speed) / (1 + kd)))
+    return clamp((kp * (target - angle) + kd * speed) / (1 + kd), -max_rate, max_rate)
 
 
 def twist_toward(pose, sp, gain, max_speed, max_turn):
@@ -20,7 +21,7 @@ def twist_toward(pose, sp, gain, max_speed, max_turn):
     dx, dy = sp[0] - pose[0], sp[1] - pose[1]
     v = gain * math.hypot(dx, dy)
     k = min(v, max_speed) / v if v > 0 else 0.0
-    w = max(-max_turn, min(max_turn, gain * (sp[2] - pose[2])))
+    w = clamp(gain * (sp[2] - pose[2]), -max_turn, max_turn)
     return gain * dx * k, gain * dy * k, w
 
 
@@ -28,18 +29,18 @@ def hold_rates(pose, twist, spec, q, anchor):
     # joint rates (q1', q2') keeping a supporting limb's tip on its contact point while the torso moves with
     # `twist`. Every support solved this way describes one rigid torso motion, so the motors never fight.
     vx, vy, w = twist
-    rx, ry = root(pose, spec)
+    rx, ry = limb_root(pose, spec)
     root_v = (vx - w * (ry - pose[1]), vy + w * (rx - pose[0]))
-    _, tip = fk(pose, spec, *q)
+    _, tip = limb_points(pose, spec, *q)
     ex, ey = anchor[0] - tip[0], anchor[1] - tip[1]
     e = math.hypot(ex, ey)
     k = min(PULL_BACK, PULL_MAX / e) if e > 0 else 0.0
     want = (k * ex - root_v[0], k * ey - root_v[1])
-    a1 = spec["rest"] + pose[2] + q[0]
+    a1 = spec.rest_angle + pose[2] + q[0]
     a2 = a1 + q[1]
     # columns: tip velocity per unit absolute rate of each segment
-    j = ((-spec["l1"] * math.sin(a1), -spec["l2"] * math.sin(a2)),
-         (spec["l1"] * math.cos(a1), spec["l2"] * math.cos(a2)))
+    j = ((-spec.upper_length * math.sin(a1), -spec.lower_length * math.sin(a2)),
+         (spec.upper_length * math.cos(a1), spec.lower_length * math.cos(a2)))
     # damped least squares: rates = J^T (J J^T + D I)^-1 want, with D zero unless the limb is nearly straight
     det_j = abs(j[0][0] * j[1][1] - j[0][1] * j[1][0])
     d = DAMPING * max(0.0, 1 - det_j / SINGULAR) ** 2

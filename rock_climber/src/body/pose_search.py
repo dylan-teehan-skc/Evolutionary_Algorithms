@@ -1,15 +1,15 @@
 import math
 from functools import lru_cache
 
-from src.body.contacts import foot_point, hand_point
-from src.body.kinematics import ik
+from src.body.contacts import contact_point
+from src.body.kinematics import solve_joint_angles
 
 
 def angles_for(specs, targets, pose, prefer=None):
     # {limb: (q1, q2)} reaching every target from this torso pose, or None if any limb cannot
     out = {}
     for i, p in targets.items():
-        q = ik(pose, specs[i], p, prefer and prefer.get(i))
+        q = solve_joint_angles(pose, specs[i], p, prefer and prefer.get(i))
         if q is None:
             return None
         out[i] = q
@@ -31,7 +31,7 @@ def _sorted_grid(cx, cy, radius, step):
 def search(specs, targets, prefer, radius=0.4, step=0.05, *, solve=None):
     # the feasible torso pose nearest `prefer` (x, y, angle; angle held fixed), else None
     if solve is None:
-        solve = lambda pose, limb, target: ik(pose, specs[limb], target)
+        solve = lambda pose, limb, target: solve_joint_angles(pose, specs[limb], target)
     for x, y in _grid(prefer, radius, step):
         pose = (x, y, prefer[2])
         if all(solve(pose, limb, point) is not None for limb, point in targets.items()):
@@ -41,8 +41,7 @@ def search(specs, targets, prefer, radius=0.4, step=0.05, *, solve=None):
 
 def targets(route, holds_by_limb, foot_radius):
     # {limb: point} where each limb's tip sits on its hold: hands on the hold, feet resting on its ledge
-    return {i: hand_point(route["holds"][h]) if i < 2 else foot_point(route["holds"][h], foot_radius)
-            for i, h in holds_by_limb.items() if h is not None}
+    return {i: contact_point(route["holds"][h], i, foot_radius) for i, h in holds_by_limb.items() if h is not None}
 
 
 def start_pose(specs, route, foot_radius):

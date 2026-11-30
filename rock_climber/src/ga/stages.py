@@ -2,6 +2,7 @@
 # genome also climbs short sections that start right after catching jump k, so every genome practises the late wall
 # every evaluation, not only the few that survive ~6 minutes of climbing. Pure: route dicts in, route dicts out.
 from src.walls.wall_builder import _catch_stance
+from src.numeric import clamp
 
 
 def stage_routes(raw, specs, foot_radius, ks, seconds):
@@ -23,7 +24,7 @@ def stage_progress(stage_score, stage):
     # 2 points of partial credit. The k jumps it starts with count as caught in the score, so they are taken off.
     k = stage["caught"]
     most = len(stage["checkpoints"]) + len(stage["dynos"]) - k + 2 + 2
-    return max(0.0, min(1.0, (stage_score - k) / most))
+    return clamp((stage_score - k) / most, 0.0, 1.0)
 
 
 def staged(full, progress, weight):

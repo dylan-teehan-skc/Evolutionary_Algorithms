@@ -15,6 +15,11 @@ def hand_point(hold):
     return hold["x"], hold["y"]
 
 
+def contact_point(hold, limb, foot_radius):
+    """Where a limb's tip sits on a hold: a hand on the hold itself, a foot resting on its ledge."""
+    return hand_point(hold) if limb < 2 else foot_point(hold, foot_radius)
+
+
 def can_grip(tip, tip_speed, hold, c, cooling):
     # a hand grips only inside the hold patch, moving slowly, and not right after a break
     return (hold.get("kind") != "foot" and not cooling and tip_speed <= c["attach_speed"]
