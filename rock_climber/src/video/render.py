@@ -173,9 +173,9 @@ def write_progression(path, config, route, title, clips, replay):
     """One clip per chosen generation, each ending on its last frame held for one second with its jump status.
 
     `replay(genome, on_frame)` runs the episode and returns run_episode's result."""
-    video, dt = config["video"], config["body"]["dt"]
+    video, dt = config["video"], config["body"]["control_tick_seconds"]
     wall = Wall(route, video)
-    ticks_per_frame = max(1, round(video["playback_speed"] / (video["fps"] * dt)))
+    ticks_per_frame = max(1, round(video["speedup"] / (video["fps"] * dt)))
     writer = open_video(path, video)
     for clip in clips:
         last_frame = []
@@ -184,7 +184,7 @@ def write_progression(path, config, route, title, clips, replay):
             if round(observation.t / dt) % ticks_per_frame:
                 return
             label = (f"{title}   generation {clip['gen']}   fitness {clip['best_score']:.2f}   "
-                     f"t={observation.t:.1f}s   x{video['playback_speed']:g}")
+                     f"t={observation.t:.1f}s   x{video['speedup']:g}")
             last_frame[:] = [frame(wall, climber, observation, video, label)]
             send_frame(writer, last_frame[0])
 

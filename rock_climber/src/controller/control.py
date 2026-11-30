@@ -68,10 +68,10 @@ class ControllerState:
 def make_world(config, route):
     """The fixed facts the controller needs about its body and the wall."""
     body = config["body"]
-    mass = body["torso"]["mass"] + 2 * sum(body[part]["mass"] for part in ("upper_arm", "forearm", "thigh", "shin"))
-    return {"route": route, "specs": limb_specs(body), "foot_radius": body["foot_radius"],
-            "weight": mass * -body["gravity"], "leg_length": body["thigh"]["length"] + body["shin"]["length"],
-            "max_rate": body["motor_max_rate"], "checkpoints": route.checkpoints}
+    mass = body["torso"]["mass_kg"] + 2 * sum(body[part]["mass_kg"] for part in ("upper_arm", "forearm", "thigh", "shin"))
+    return {"route": route, "specs": limb_specs(body), "foot_radius_m": body["foot_radius_m"],
+            "weight": mass * -body["gravity_m_per_s2"], "leg_length": body["thigh"]["length_m"] + body["shin"]["length_m"],
+            "max_rate": body["motor_max_speed_rad_per_s"], "checkpoints": route.checkpoints}
 
 
 def start(observation):

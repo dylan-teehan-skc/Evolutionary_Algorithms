@@ -123,7 +123,7 @@ def stop_reason(episode_config, observation, start_height, hands_free_seconds, l
     if stall_seconds and observation.t - last_gain_time > stall_seconds:
         return "stall"
     if (hands_free_seconds > episode_config["hands_free_seconds"]
-            or start_height - observation.torso[1] > episode_config["fall_drop"]):
+            or start_height - observation.torso[1] > episode_config["fall_distance_m"]):
         return "fall"
     return None
 
@@ -132,11 +132,11 @@ def run_episode(config, route, genes, on_frame=None):
     """Climb `route` with this genome; on_frame(climber, observation) is called every tick (for video)."""
     climber = Climber(config, route)
     world, style = make_world(config, route), decode(genes)
-    dt, fitness_config = config["body"]["dt"], config["fitness"]
+    dt, fitness_config = config["body"]["control_tick_seconds"], config["fitness"]
     choose_style = cache(partial(style_for, style))
     observation = climber.observe()
     state, start_height = start(observation), observation.torso[1]
-    tracker = JumpTracker(route, fitness_config["hold_seconds"])
+    tracker = JumpTracker(route, fitness_config["checkpoint_hold_seconds"])
     trace, end, checkpoint_times, checkpoint_since = [], "time", [], None
     hands_free_seconds = 0.0
     best_height, best_height_time = start_height, 0.0
@@ -159,7 +159,7 @@ def run_episode(config, route, genes, on_frame=None):
         if reason:
             end = reason
             if reason == "fall" and on_frame:  # video only: keep showing the fall; not part of the scored trace
-                for _ in range(round(config["video"]["fall_seconds"] / dt)):
+                for _ in range(round(config["video"]["fall_replay_seconds"] / dt)):
                     climber.step([0.0] * 8)
                     on_frame(climber, climber.observe())
             break

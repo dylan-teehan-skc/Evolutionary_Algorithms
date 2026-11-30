@@ -46,7 +46,7 @@ class MoveOption:
 
 def limb_target(world, limb, hold_id):
     """Where the limb's tip sits on the hold."""
-    return contact_point(world["route"].holds[hold_id], limb, world["foot_radius"])
+    return contact_point(world["route"].holds[hold_id], limb, world["foot_radius_m"])
 
 
 def keeps_enough_support(supports):

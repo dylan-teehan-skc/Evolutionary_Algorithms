@@ -49,22 +49,22 @@ class LimbSpec:
 
 def limb_specs(body):
     """One LimbSpec per limb, built from the `body` section of config.yaml."""
-    half_torso = body["torso"]["length"] / 2
+    half_torso = body["torso"]["length_m"] / 2
     specs = []
     for limb, name in enumerate(LIMB_NAMES):
         side = 1 if is_right(limb) else -1
         arm = is_hand(limb)
-        upper = body["upper_arm" if arm else "thigh"]["length"]
-        lower = body["forearm" if arm else "shin"]["length"]
+        upper = body["upper_arm" if arm else "thigh"]["length_m"]
+        lower = body["forearm" if arm else "shin"]["length_m"]
         specs.append(LimbSpec(
             name=name,
-            root_offset=(side * body["shoulder_half_width" if arm else "hip_half_width"], half_torso if arm else -half_torso),
+            root_offset=(side * body["shoulder_offset_m" if arm else "hip_offset_m"], half_torso if arm else -half_torso),
             upper_length=upper,
             lower_length=lower,
             rest_angle=math.pi / 2 if arm else -math.pi / 2,
-            joint_limits=(tuple(body["limits"][JOINT_NAMES[2 * limb]]), tuple(body["limits"][JOINT_NAMES[2 * limb + 1]])),
-            tip_limits=tuple(body["limits"][f"{name.split('_')[0]}_{'forearm' if arm else 'shin'}"]),
-            reach=body["reach_margin"] * (upper + lower),
+            joint_limits=(tuple(body["joint_limits_rad"][JOINT_NAMES[2 * limb]]), tuple(body["joint_limits_rad"][JOINT_NAMES[2 * limb + 1]])),
+            tip_limits=tuple(body["joint_limits_rad"][f"{name.split('_')[0]}_{'forearm' if arm else 'shin'}"]),
+            reach=body["reach_fraction"] * (upper + lower),
         ))
     return specs
 

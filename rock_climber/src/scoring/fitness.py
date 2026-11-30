@@ -31,11 +31,11 @@ def checkpoint_step(frame, checkpoints, fitness_config, times, since):
         return None
     x, y, radius = checkpoints[len(times)]
     if (math.dist(frame["torso"], (x, y)) > radius or not supported(frame)
-            or frame["speed"] > fitness_config["max_speed"]):
+            or frame["speed"] > fitness_config["checkpoint_max_speed_m_per_s"]):
         return None
     t = frame["t"]
     since = t if since is None else since
-    if t - since >= fitness_config["hold_seconds"] - 1e-9:
+    if t - since >= fitness_config["checkpoint_hold_seconds"] - 1e-9:
         times.append(t)
         return None
     return since
@@ -81,8 +81,8 @@ def climb_quality(run, fitness_config, checkpoint_times):
     """Efficiency of a climb that got somewhere without falling: low motor work, few broken grips, an early catch."""
     if not checkpoint_times or run["end"] == "fall":
         return 0.0
-    work = 1 - min(1.0, run["work"] / fitness_config["work_ref"])
-    breaks = 1 - min(1.0, run["breaks"] / fitness_config["break_ref"])
+    work = 1 - min(1.0, run["work"] / fitness_config["work_for_no_credit_j"])
+    breaks = 1 - min(1.0, run["breaks"] / fitness_config["breaks_for_no_credit"])
     jumps = run["finish"]
     last_success = jumps["top_time"] or (jumps["catches"] or [None])[-1]
     early = 0.0 if last_success is None else 1 - last_success / run["seconds"]

@@ -36,20 +36,20 @@ class Climber:
         self.config, self.route = config, route
         body = config["body"]
         self.contact_config = config["contacts"]
-        self.substep_seconds = body["dt"] / body["substeps"]
+        self.substep_seconds = body["control_tick_seconds"] / body["physics_steps_per_tick"]
         self.specs = limb_specs(body)
-        pose = start_pose(self.specs, route, body["foot_radius"])
+        pose = start_pose(self.specs, route, body["foot_radius_m"])
         if pose is None:
             raise ValueError(f"route {route.name}: no torso pose reaches all four start holds")
-        start_angles = angles_for(self.specs, contact_targets(route, dict(enumerate(route.start)), body["foot_radius"]), pose)
+        start_angles = angles_for(self.specs, contact_targets(route, dict(enumerate(route.start)), body["foot_radius_m"]), pose)
 
         space = pymunk.Space()
-        space.gravity = (0, body["gravity"])
-        space.iterations = body["solver_iterations"]
+        space.gravity = (0, body["gravity_m_per_s2"])
+        space.iterations = body["physics_solver_iterations"]
         self.space, self.half_length = space, {}
 
         def segment(part, start, end, angle):
-            mass, length = part["mass"], part["length"]
+            mass, length = part["mass_kg"], part["length_m"]
             bone = pymunk.Body(mass, pymunk.moment_for_segment(mass, (0, -length / 2), (0, length / 2), 0.0))
             bone.position, bone.angle = ((start[0] + end[0]) / 2, (start[1] + end[1]) / 2), angle
             space.add(bone)
@@ -58,7 +58,7 @@ class Climber:
 
         x, y, angle = pose
         up = (-math.sin(angle), math.cos(angle))
-        half_torso = body["torso"]["length"] / 2
+        half_torso = body["torso"]["length_m"] / 2
         self.torso = segment(body["torso"], (x - up[0] * half_torso, y - up[1] * half_torso),
                              (x + up[0] * half_torso, y + up[1] * half_torso), angle)
         self.parts, self.motors, self.limbs, self.foot_of_shape = [self.torso], [], [], {}
@@ -71,7 +71,7 @@ class Climber:
             lower = segment(body["forearm" if arm else "shin"], middle, tip, angle + q1 + q2)
             self.parts += [upper, lower]
             self.limbs.append((upper, lower, 1 if arm else -1))  # far end at local +y for arms, -y for legs
-            force = body["arm_motor_max_force" if arm else "leg_motor_max_force"]
+            force = body["arm_motor_torque_nm" if arm else "leg_motor_torque_nm"]
             for joint, (parent, child, at) in enumerate(((self.torso, upper, root), (upper, lower, middle))):
                 low, high = spec.joint_limits[joint]
                 motor = pymunk.SimpleMotor(parent, child, 0.0)
@@ -81,7 +81,7 @@ class Climber:
             # the two joint limits alone would let the forearm or shin fold through the torso
             space.add(pymunk.RotaryLimitJoint(self.torso, lower, *spec.tip_limits))
             if not arm:
-                foot = pymunk.Circle(lower, body["foot_radius"], (0, -self.half_length[lower]))
+                foot = pymunk.Circle(lower, body["foot_radius_m"], (0, -self.half_length[lower]))
                 foot.collision_type, foot.filter, foot.friction = FOOT, FOOT_FILTER, self.contact_config["foot_friction"]
                 space.add(foot)
                 self.foot_of_shape[foot] = limb
@@ -168,12 +168,12 @@ class Climber:
         """One control tick: motors at `joint_rates` (positive raises the joint angle); `slack` limbs get weak motors."""
         body, dt = self.config["body"], self.substep_seconds
         for joint, (motor, rate) in enumerate(zip(self.motors, joint_rates)):
-            motor.rate = -clamp(rate, -body["motor_max_rate"], body["motor_max_rate"])
-            full = body["arm_motor_max_force" if joint < 4 else "leg_motor_max_force"]
-            motor.max_force = body["slack_motor_force"] if joint // 2 in slack else full
+            motor.rate = -clamp(rate, -body["motor_max_speed_rad_per_s"], body["motor_max_speed_rad_per_s"])
+            full = body["arm_motor_torque_nm" if joint < 4 else "leg_motor_torque_nm"]
+            motor.max_force = body["slack_motor_torque_nm"] if joint // 2 in slack else full
         self.foot_force = [0.0] * 4
         self.hand_force = [0.0, 0.0]
-        for _ in range(body["substeps"]):
+        for _ in range(body["physics_steps_per_tick"]):
             self.space.step(dt)
             for motor in self.motors:
                 self.work += abs(motor.impulse / dt * (motor.b.angular_velocity - motor.a.angular_velocity)) * dt
@@ -183,11 +183,11 @@ class Climber:
                 force = pin.joint.impulse / dt
                 self.hand_force[hand] = max(self.hand_force[hand], force)
                 pin.saturated_substeps = pin.saturated_substeps + 1 if at_force_cap(force, pin.joint.max_force) else 0
-                fresh = self.t - pin.gripped_at < self.contact_config["catch_seconds"]
+                fresh = self.t - pin.gripped_at < self.contact_config["catch_window_seconds"]
                 if hand_breaks(pin.saturated_substeps, math.dist(self.tip(hand), pin.point), self.contact_config, fresh):
                     self.space.remove(pin.joint)
                     self.pins[hand] = None
-                    self.cool_until[hand] = self.t + self.contact_config["cooldown"]
+                    self.cool_until[hand] = self.t + self.contact_config["regrip_delay_seconds"]
                     self.events.append((self.t, hand, "break", pin.hold_id))
         for foot in (2, 3):
             hold_id = self.foot_hold[foot]
@@ -198,7 +198,7 @@ class Climber:
 
     @property
     def t(self):
-        return self.ticks * self.config["body"]["dt"]
+        return self.ticks * self.config["body"]["control_tick_seconds"]
 
     def tip(self, limb):
         """World position of a hand or foot."""
@@ -241,7 +241,7 @@ class Climber:
 
     def head(self):
         """(centre, radius) of the head."""
-        radius = self.config["body"]["head_radius"]
+        radius = self.config["body"]["head_radius_m"]
         return tuple(self.torso.local_to_world((0, self.half_length[self.torso] + radius))), radius
 
     def roots(self):
