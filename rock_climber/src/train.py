@@ -20,7 +20,7 @@ import yaml
 
 from src.video.clips import improved_generations, next_version, spread
 from src.scoring.fitness import score as standard_score
-from src.controller.genome import LAYOUT, SIZES, extend
+from src.controller.genome import GENOME_LENGTH, GENOME_VERSIONS, extend
 from src.walls.routes import load, problems
 from src.body.kinematics import limbs
 from src.walls.routes import from_dict
@@ -33,7 +33,7 @@ def main():
     here = Path(__file__).resolve().parents[1]
     config = yaml.safe_load((here / "config.yaml").read_text())
     ap = argparse.ArgumentParser()
-    ap.add_argument("--version", type=int, default=3, choices=[v for v in SIZES if v >= 3])
+    ap.add_argument("--version", type=int, default=3, choices=[v for v in GENOME_LENGTH if v >= 3])
     ap.add_argument("--route", default=str(here / "routes" / "dyno_wall.json"))
     ap.add_argument("--evals", type=int, default=config["ga"]["max_evaluations"])
     ap.add_argument("--forever", action="store_true", help="train until Stop & save")
@@ -116,12 +116,12 @@ def main():
         common = dict(mapper=pool.map, seeds=seeds, on_generation=report, stop=stop_file.exists)
         if args.qd:
             qd = partial(evaluate_qd, config, route, stages, args.stage_weight)
-            result = evolve_qd(qd, SIZES[args.version], ga, args.seed, **common)
+            result = evolve_qd(qd, GENOME_LENGTH[args.version], ga, args.seed, **common)
         elif args.islands > 1:
-            result = evolve_islands(score, SIZES[args.version], ga, args.seed, islands=args.islands,
+            result = evolve_islands(score, GENOME_LENGTH[args.version], ga, args.seed, islands=args.islands,
                                     migrate_every=args.migrate_every, **common)
         else:
-            result = evolve(score, SIZES[args.version], ga, seed=args.seed, **common)
+            result = evolve(score, GENOME_LENGTH[args.version], ga, seed=args.seed, **common)
     if stop_file.exists():
         print(f"stopped early at generation {result['history'][-1]['gen']}: saving the best so far", flush=True)
         stop_file.unlink()
@@ -131,7 +131,7 @@ def main():
     video = out / next_version(stem, [n.removesuffix(".json") + ".mp4" if n.endswith(".json") else n for n in names])
     run_path = video.with_suffix(".json")
     winner = replay(tuple(result["best_genome"])) if args.flow else run_episode(config, route, result["best_genome"])
-    record = dict(result, version=args.version, genes=[name for name, _, _ in LAYOUT[args.version]], route=route["name"],
+    record = dict(result, version=args.version, genes=[gene.name for gene in GENOME_VERSIONS[args.version]], route=route["name"],
                   seed=args.seed, seed_from=args.seed_from, stages=args.stages, stage_weight=args.stage_weight,
                   qd=args.qd, islands=args.islands, migrate_every=args.migrate_every, full_score=fitness(tuple(result["best_genome"])),
                   config=config, route_snapshot=route, finish=winner["finish"], flow=args.flow,

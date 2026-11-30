@@ -23,7 +23,7 @@ def supports_ok(supports):
     return any(i < 2 for i in supports) and len(supports) >= 2
 
 
-def _features(world, p, view, limb, hid, pose, supports):
+def _features(world, style, view, limb, hid, pose, supports):
     holds, specs = world["route"]["holds"], world["specs"]
     goal = view["goal"]
     before = math.dist(view["pose"][:2], goal)
@@ -45,31 +45,31 @@ def _features(world, p, view, limb, hid, pose, supports):
         if any(math.dist(root(pose, specs[h]), hand_point(other)) <= specs[h]["reach"] for h in (0, 1)):
             future += 1
     f["future"] = min(1.0, future / 4)
-    # grows by 0.5 per earlier visit, up to revisit_cap (V3: 1, so 2 visits and 20 looked alike; V4 evolves the cap)
-    f["revisit"] = min(p.get("revisit_cap", 1.0), view["visits"].get((limb, hid), 0) / 2)
+    # grows by 0.5 per earlier visit, up to revisit_penalty_cap (V3: 1, so 2 visits and 20 looked alike; V4 evolves the cap)
+    f["revisit"] = min(style.revisit_penalty_cap, view["visits"].get((limb, hid), 0) / 2)
     f.update(move_style.features(world, view, limb, hold, point(world, limb, hid), pose, supports))
     return f
 
 
-def _score(p, view, limb, f, weight):
-    s = (p["w_progress"] * f["progress"] - p["w_distance"] * f["distance"] + p["w_capacity"] * f["capacity"]
-         + p["w_support"] * f["support"] + p["w_future"] * f["future"] - p["w_revisit"] * f["revisit"])
-    s += move_style.score(p, f)
+def _score(style, view, limb, f, weight):
+    s = (style.progress_weight * f["progress"] - style.reach_distance_penalty * f["distance"] + style.hold_strength_weight * f["capacity"]
+         + style.support_strength_weight * f["support"] + style.next_holds_weight * f["future"] - style.revisit_penalty * f["revisit"])
+    s += move_style.score(style, f)
     if limb is None:
         return s
-    s += p["hand_pref"] if limb < 2 else p["foot_pref"]
-    s += p["low_load_pref"] * (1 - min(1.0, view["loads"][limb] / weight))
-    s += 0.5 * p["lr_bias"] * (1 if limb % 2 == 0 else -1)  # +1 favours right limbs
+    s += style.hand_move_bonus if limb < 2 else style.foot_move_bonus
+    s += style.unloaded_limb_bonus * (1 - min(1.0, view["loads"][limb] / weight))
+    s += 0.5 * style.right_side_bias * (1 if limb % 2 == 0 else -1)  # +1 favours right limbs
     return s
 
 
-def tilt_for(p, pose, target):
+def tilt_for(style, pose, target):
     # positive tilt leans the torso's top toward the side the limb is reaching to
     side = 1 if target[0] >= pose[0] else -1
-    return -side * p["tilt"]
+    return -side * style.reach_tilt_rad
 
 
-def candidates(world, p, view, *, lookahead=True):
+def candidates(world, style, view, *, lookahead=True):
     # every legal (limb, hold) move with its reach pose, score and features, best first; plus reposition
     placed = view["placed"]
     attached = {i: h for i, h in enumerate(placed) if h is not None}
@@ -98,7 +98,7 @@ def candidates(world, p, view, *, lookahead=True):
             target = point(world, limb, hid)
             if math.dist(r, target) > specs[limb]["reach"] + REACH_SLACK:
                 continue
-            pose = search(specs, {**base, limb: target}, (x, y + p["lift"], tilt_for(p, view["pose"], target)),
+            pose = search(specs, {**base, limb: target}, (x, y + style.reach_lift_m, tilt_for(style, view["pose"], target)),
                           radius=0.45, step=0.075, solve=solve)
             if pose is None and after_finish:
                 for angle in dict.fromkeys((th, 0.0, -0.3, 0.3)):
@@ -107,21 +107,21 @@ def candidates(world, p, view, *, lookahead=True):
                         break
             if pose is None:
                 continue
-            f = _features(world, p, view, limb, hid, pose, supports)
-            out.append({"limb": limb, "hold": hid, "pose": pose, "score": _score(p, view, limb, f, world["weight"]), "features": f})
+            f = _features(world, style, view, limb, hid, pose, supports)
+            out.append({"limb": limb, "hold": hid, "pose": pose, "score": _score(style, view, limb, f, world["weight"]), "features": f})
     if not lookahead:
         return out
-    out += dyno.candidates(world, p, view, attached, {(c["limb"], c["hold"]) for c in out},
-                         lambda limb, hid, pose, supports: _features(world, p, view, limb, hid, pose, supports),
-                         lambda limb, f: _score(p, view, limb, f, world["weight"]))
+    out += dyno.candidates(world, style, view, attached, {(c["limb"], c["hold"]) for c in out},
+                         lambda limb, hid, pose, supports: _features(world, style, view, limb, hid, pose, supports),
+                         lambda limb, f: _score(style, view, limb, f, world["weight"]))
     if len(attached) >= 3:
         gx, gy = view["goal"]
         d = math.dist((x, y), (gx, gy)) or 1.0
         prefer = (x + REPOSITION_STEP * (gx - x) / d, y + REPOSITION_STEP * (gy - y) / d, th)
         pose = search(specs, {i: view["anchors"][i] for i in attached}, prefer, radius=0.2, step=0.05, solve=solve)
         if pose is not None and math.dist(pose[:2], (x, y)) > 0.05:
-            f = _features(world, p, view, None, None, pose, attached)
-            out.append({"limb": None, "hold": None, "pose": pose, "score": _score(p, view, None, f, world["weight"]), "features": f})
+            f = _features(world, style, view, None, None, pose, attached)
+            out.append({"limb": None, "hold": None, "pose": pose, "score": _score(style, view, None, f, world["weight"]), "features": f})
     # deterministic: best score, then hands before feet, then hold id
     ranked = sorted(out, key=lambda c: (-c["score"], 9 if c["limb"] is None else c["limb"], c["hold"] or ""))
 
@@ -137,12 +137,12 @@ def candidates(world, p, view, *, lookahead=True):
             anchors[limb] = point(world, limb, move["hold"])
             next_view = dict(view, pose=move["pose"], placed=projected, contacts=projected, anchors=anchors, tips=anchors)
             if any(next_move["limb"] < 2 and world["route"]["holds"][next_move["hold"]]["y"] > highest
-                   for next_move in candidates(world, p, next_view, lookahead=False)):
+                   for next_move in candidates(world, style, next_view, lookahead=False)):
                 return [move] + [other for other in ranked if other is not move]
     return ranked
 
 
-def prepare_pose(world, p, view, move):
+def prepare_pose(world, style, view, move):
     # before letting go: a pose that keeps every current contact, nearest the reach pose shifted onto the
     # supports that stay and lowered by the crouch
     pts = {i: view["anchors"][i] for i, h in enumerate(view["placed"]) if h is not None}
@@ -150,6 +150,6 @@ def prepare_pose(world, p, view, move):
     cx = sum(q[0] for q in stay) / len(stay) if stay else view["pose"][0]
     rx, ry, rth = move["pose"]
     side = 1 if cx >= rx else -1
-    drop = world["leg_length"] * (1 - math.cos(p["crouch"] / 2))  # hip-to-foot shortening from bending the knee
-    prefer = (rx + side * p["shift"], ry - drop, rth)
+    drop = world["leg_length"] * (1 - math.cos(style.prepare_knee_bend_rad / 2))  # hip-to-foot shortening from bending the knee
+    prefer = (rx + side * style.prepare_shift_m, ry - drop, rth)
     return search(world["specs"], pts, prefer, radius=0.45, step=0.05) or view["pose"]

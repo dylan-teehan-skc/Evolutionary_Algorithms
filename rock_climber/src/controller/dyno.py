@@ -1,25 +1,26 @@
 import math
+from dataclasses import replace
 
 from src.body.contacts import hand_point
 from src.body.kinematics import root
 from src.body.stance import search
 
 # The dyno (added in V3): crouch, drive the legs up, release the reaching hand, catch near the top of the motion.
-# No launch impulse: only the motors. dyno_trigger = 0 (the default) turns it off.
+# No launch impulse: only the motors. jump_willingness = 0 (the default) turns it off.
 
 RISE = 0.45  # m beyond its launch pose a dyno may get the torso: only for choosing what to try; physics decides
 DRIVE = 0.6  # m above launch the leg drive aims, past where it must get, so the body still carries momentum at the catch
 # measured (Gate E, tests/test_physics_gates.py): from the start stance a dyno catches holds ~0.3 m past static reach
 COST = 1.0  # score handicap of a dyno at the lowest trigger, falling to 0 at trigger 1
-DRIVE_SPEED = 1.5  # m/s torso setpoint speed of a full-speed leg drive (leg_speed = 1)
+DRIVE_SPEED = 1.5  # m/s torso setpoint speed of a full-speed leg drive (jump_leg_speed = 1)
 LAUNCH_SHIFT = 0.2  # m, furthest the launch pose moves sideways toward the target
 LAUNCH_UP = 0.4  # m above the current torso the launch-pose search starts
 PHASES = ("crouch", "drive")
 
 
-def candidates(world, p, view, attached, static, features, score):
+def candidates(world, style, view, attached, static, features, score):
     # hand holds out of static reach that a leg drive could bring within reach; `static` = pairs already offered
-    if p["dyno_trigger"] <= 0:
+    if style.jump_willingness <= 0:
         return []
     specs, holds = world["specs"], world["route"]["holds"]
     occupied = set(attached.values())
@@ -52,25 +53,25 @@ def candidates(world, p, view, attached, static, features, score):
             f = features(hand, hid, top, supports)
             aim = (launch[0], launch[1] + DRIVE, launch[2])
             out.append({"limb": hand, "hold": hid, "pose": aim, "launch": launch, "dyno": True,
-                        "score": score(hand, f) - COST * (1 - p["dyno_trigger"]), "features": f})
+                        "score": score(hand, f) - COST * (1 - style.jump_willingness), "features": f})
     return out
 
 
-def crouch_pose(world, p, view, move):
+def crouch_pose(world, style, view, move):
     # all four contacts kept, torso lowered by the evolved crouch below the launch pose
     lx, ly, lth = move["launch"]
     pts = {i: view["anchors"][i] for i, h in enumerate(view["placed"]) if h is not None}
-    return search(world["specs"], pts, (lx, ly - p["crouch_amp"], lth), radius=0.15, step=0.03) or move["launch"]
+    return search(world["specs"], pts, (lx, ly - style.jump_crouch_m, lth), radius=0.15, step=0.03) or move["launch"]
 
 
-def drive_speed(p):
-    return DRIVE_SPEED * p["leg_speed"]
+def drive_speed(style):
+    return DRIVE_SPEED * style.jump_leg_speed
 
 
-def final_jump_params(p):
-    return dict(p, crouch_amp=max(0.0, min(0.15, p["crouch_amp"] + p["final_crouch_offset"])),
-                leg_speed=max(0.3, min(1.0, p["leg_speed"] + p["final_leg_speed_offset"])),
-                release_delay=max(0.0, min(0.3, p["release_delay"] + p["final_release_offset"])))
+def final_jump_params(style):
+    return replace(style, jump_crouch_m=max(0.0, min(0.15, style.jump_crouch_m + style.final_jump_crouch_offset_m)),
+                jump_leg_speed=max(0.3, min(1.0, style.jump_leg_speed + style.final_jump_leg_speed_offset)),
+                jump_release_delay_seconds=max(0.0, min(0.3, style.jump_release_delay_seconds + style.final_jump_release_offset_seconds)))
 
 
 def moving(state):
@@ -78,20 +79,20 @@ def moving(state):
     return state["move"]["limb"] if state["phase"] == "drive" and state.get("released") is not None else None
 
 
-def step(p, state, obs):
+def step(style, state, obs):
     # advance a dyno one tick: returns (state changes, command additions, outcome) with outcome
     # "drive" (crouch over), "caught", "missed" or None
     t, move = obs["t"], state["move"]
     hand, elapsed = move["limb"], t - state["since"]
     if state["phase"] == "crouch":
-        return {}, {}, "drive" if elapsed >= p["prep_time"] else None
+        return {}, {}, "drive" if elapsed >= style.prepare_seconds else None
     released = state.get("released")
     if released is None:
-        if elapsed >= p["release_delay"]:
+        if elapsed >= style.jump_release_delay_seconds:
             return {"released": t}, {"release": [hand]}, None
         return {}, {}, None
     if obs["placed"][hand] == move["hold"]:
         return {}, {}, "caught"
-    if t - released >= p["reach_time"]:
+    if t - released >= style.reach_timeout_seconds:
         return {}, {}, "missed"
     return {}, {"grip": [(hand, move["hold"])]}, None

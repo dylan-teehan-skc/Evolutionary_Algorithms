@@ -2,7 +2,7 @@ import math
 
 from src.body.kinematics import ik_toward, root
 
-# Move preferences (added in V2): hold size, crossing, straight arms, free-leg counterbalance. All off at 0.
+# Move preferences (added in V2): hold size, crossing, straight arms, free-leg free_leg_counterbalance. All off at 0.
 
 FLAG_OUT, FLAG_DROP = 0.45, 0.5  # m: a fully flagged free leg's foot, out from and below its hip
 NONE = {"hold_size": 0.0, "crossing": 0.0, "extension": 0.0}  # features of a reposition-only move
@@ -23,14 +23,14 @@ def features(world, view, limb, hold, target, pose, supports):
     return f
 
 
-def score(p, f):
+def score(style, f):
     # outside V1's normalised weights, so at 0 they leave V1's ranking untouched
-    return p["w_hold_size"] * f["hold_size"] - p["w_crossing"] * f["crossing"] + p["arm_extension_pref"] * f["extension"]
+    return style.big_hold_weight * f["hold_size"] - style.crossing_penalty * f["crossing"] + style.straight_arm_bonus * f["extension"]
 
 
-def flag(p, world, obs, sp, hold, q):
+def flag(style, world, obs, sp, hold, q):
     # during a hand reach, each free leg swings out on the side away from the reach to balance the body
-    if p["counterbalance"] <= 0:
+    if style.free_leg_counterbalance <= 0:
         return q
     q = list(q)
     away = -1 if hold["x"] >= sp[0] else 1
@@ -38,7 +38,7 @@ def flag(p, world, obs, sp, hold, q):
         if obs["placed"][i] is None:
             spec = world["specs"][i]
             hx, hy = root(sp, spec)
-            target = (hx + away * FLAG_OUT * p["counterbalance"], hy - FLAG_DROP)
+            target = (hx + away * FLAG_OUT * style.free_leg_counterbalance, hy - FLAG_DROP)
             got = ik_toward(sp, spec, target, (obs["angles"][2 * i], obs["angles"][2 * i + 1]))
             if got is not None:
                 q[2 * i:2 * i + 2] = got

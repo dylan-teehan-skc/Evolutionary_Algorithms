@@ -8,8 +8,8 @@ from src.controller.planner import candidates, point, prepare_pose, supports_ok
 # pure adaptive controller: observe -> choose limb and hold -> prepare -> release -> reach -> attach -> stabilise.
 # (params, state, observation) -> (new state, command); the shell applies the command to pymunk.
 
-BASE_SPEED = 0.5  # m/s torso setpoint speed at speed_scale 1
-TURN_SPEED = 1.0  # rad/s torso setpoint turn rate at speed_scale 1
+BASE_SPEED = 0.5  # m/s torso setpoint speed at torso_speed_scale 1
+TURN_SPEED = 1.0  # rad/s torso setpoint turn rate at torso_speed_scale 1
 HOVER = 0.06  # m above its ledge a foot aims before stepping down
 PRESS = 0.015  # m below the rest point a foot aims once over its ledge, so it loads the ledge
 OVER = 0.03  # m, horizontal distance at which a rising foot counts as over its ledge
@@ -42,16 +42,16 @@ def _goal(world, state, obs):
     return k, cps[k][:2]
 
 
-def _speed(state, p):
+def _speed(state, style):
     # torso setpoint speed: the phase's own (a V3 leg drive) or the decoded climbing speed
-    return state.get("speed") or BASE_SPEED * p["speed_scale"]
+    return state.get("speed") or BASE_SPEED * style.torso_speed_scale
 
 
-def setpoint(state, t, p):
+def setpoint(state, t, style):
     # torso setpoint gliding from `from` to `to` at the decoded speed
     a, b = state["from"], state["to"]
     dist, turn = math.dist(a[:2], b[:2]), abs(b[2] - a[2])
-    need = max(dist / _speed(state, p), turn / (TURN_SPEED * p["speed_scale"]), 1e-9)
+    need = max(dist / _speed(state, style), turn / (TURN_SPEED * style.torso_speed_scale), 1e-9)
     f = min(1.0, (t - state["since"]) / need)
     return tuple(x + f * (y - x) for x, y in zip(a, b)), f >= 1.0
 
@@ -67,7 +67,7 @@ def _aim(world, state, obs, limb):
     return (target[0], target[1] - PRESS) if above else (target[0], target[1] + HOVER)
 
 
-def _free_targets(p, world, state, obs, sp):
+def _free_targets(style, world, state, obs, sp):
     # joint targets for limbs that are not supporting: the moving limb aims at its hold, others keep theirs
     q = list(state["q"])
     moving = state["move"]["limb"] if state["move"] and state["phase"] == "reach" else None
@@ -82,14 +82,14 @@ def _free_targets(p, world, state, obs, sp):
         if got is not None:
             q[2 * moving:2 * moving + 2] = got
         if moving < 2:
-            q = move_style.flag(p, world, obs, sp, world["route"]["holds"][state["move"]["hold"]], q)
+            q = move_style.flag(style, world, obs, sp, world["route"]["holds"][state["move"]["hold"]], q)
     return q, moving
 
 
-def _rates(p, world, state, obs, sp):
+def _rates(style, world, state, obs, sp):
     # supports: resolved rates for one rigid torso motion toward the setpoint; free limbs: PD on joint targets
-    q, moving = _free_targets(p, world, state, obs, sp)
-    twist = twist_toward(obs["torso"], sp, TORSO_GAIN, _speed(state, p), TURN_SPEED * p["speed_scale"])
+    q, moving = _free_targets(style, world, state, obs, sp)
+    twist = twist_toward(obs["torso"], sp, TORSO_GAIN, _speed(state, style), TURN_SPEED * style.torso_speed_scale)
     rates, supports = [0.0] * 8, []
     for i, spec in enumerate(world["specs"]):
         a, w = obs["angles"][2 * i:2 * i + 2], obs["speeds"][2 * i:2 * i + 2]
@@ -98,7 +98,7 @@ def _rates(p, world, state, obs, sp):
             q[2 * i:2 * i + 2] = a  # a support's free target is wherever it is now
             supports += [2 * i, 2 * i + 1]
         else:
-            kp, kd = (p["arm_kp"], p["arm_kd"]) if i < 2 else (p["leg_kp"], p["leg_kd"])
+            kp, kd = (style.arm_stiffness, style.arm_smoothing) if i < 2 else (style.leg_stiffness, style.leg_smoothing)
             rates[2 * i:2 * i + 2] = [servo(q[2 * i + k], a[k], w[k], kp, kd, world["max_rate"]) for k in (0, 1)]
     top = max([abs(rates[j]) for j in supports] + [0.0])
     if top > world["max_rate"]:  # scale supports together: clipping one joint alone would make them fight
@@ -144,7 +144,7 @@ def _missed(state, obs, t, here, move, cmd):
     return _enter(state, "stabilise", t, here, here, move=None, blocked=blocked)
 
 
-def control(p, world, state, obs):
+def control(style, world, state, obs):
     t, here = obs["t"], obs["torso"]
     goal_i, goal = _goal(world, state, obs)
     state = dict(state, goal=goal_i)
@@ -170,8 +170,8 @@ def control(p, world, state, obs):
             phase = "stabilise"
             elapsed = 0.0
 
-    if phase == "stabilise" and elapsed >= p["stabilise_time"]:
-        cands = candidates(world, p, _view(world, state, obs, goal))
+    if phase == "stabilise" and elapsed >= style.settle_seconds:
+        cands = candidates(world, style, _view(world, state, obs, goal))
         if state.get("finish"):
             state["finish_offered"] = state.get("finish_offered", False) or any(
                 c.get("dyno") and c["hold"] == state["finish"] for c in cands
@@ -185,7 +185,7 @@ def control(p, world, state, obs):
                     "dyno": best.get("dyno", False), "launch": best.get("launch")}
             state["log"] = state["log"] + [(round(t, 3), best["limb"], best["hold"])]
             if move["dyno"]:
-                crouch = dyno.crouch_pose(world, p, _view(world, state, obs, goal), move)
+                crouch = dyno.crouch_pose(world, style, _view(world, state, obs, goal), move)
                 state = _enter(state, "crouch", t, here, crouch, move=move)
             elif best["limb"] is None:
                 state = _enter(state, "reposition", t, here, best["pose"], move=move)
@@ -194,18 +194,18 @@ def control(p, world, state, obs):
                 if best["limb"] >= 2:
                     cmd["place"].append((best["limb"], best["hold"]))
             else:
-                prep = prepare_pose(world, p, _view(world, state, obs, goal), best)
+                prep = prepare_pose(world, style, _view(world, state, obs, goal), best)
                 state = _enter(state, "prepare", t, here, prep, move=move)
 
     elif phase == "reposition":
-        _, arrived = setpoint(state, t, p)
+        _, arrived = setpoint(state, t, style)
         if arrived and elapsed >= REPOSITION_SETTLE:
             state = _enter(state, "stabilise", t, here, here, move=None)
 
-    elif phase == "prepare" and elapsed >= p["prep_time"]:
+    elif phase == "prepare" and elapsed >= style.prepare_seconds:
         limb = move["limb"]
-        light = obs["loads"][limb] <= p["release_load"] * world["weight"]
-        if light or elapsed >= 2 * p["prep_time"]:
+        light = obs["loads"][limb] <= style.release_below_load_fraction * world["weight"]
+        if light or elapsed >= 2 * style.prepare_seconds:
             if not light:  # still carrying too much: give up on this move for now
                 blocked = {**state["blocked"], (limb, move["hold"]): t + BLOCK}
                 state = _enter(state, "stabilise", t, here, here, move=None, blocked=blocked)
@@ -218,13 +218,13 @@ def control(p, world, state, obs):
     elif phase == "reach":
         limb, hold = move["limb"], move["hold"]
         done = (obs["placed"][limb] == hold) if limb < 2 else (obs["contacts"][limb] == hold)
-        timeout = RECOVER_TIME if move["recover"] else p["reach_time"]
+        timeout = RECOVER_TIME if move["recover"] else style.reach_timeout_seconds
         if state.get("after_finish_goal") and not move["recover"]:
-            _, arrived = setpoint(state, t, p)
+            _, arrived = setpoint(state, t, style)
             if arrived and state["attachment_since"] is None:
                 state["attachment_since"] = t
-            setup = max(math.dist(state["from"][:2], state["to"][:2]) / _speed(state, p),
-                        abs(state["to"][2] - state["from"][2]) / (TURN_SPEED * p["speed_scale"]))
+            setup = max(math.dist(state["from"][:2], state["to"][:2]) / _speed(state, style),
+                        abs(state["to"][2] - state["from"][2]) / (TURN_SPEED * style.torso_speed_scale))
             elapsed = t - state["attachment_since"] if state["attachment_since"] is not None else max(0.0, elapsed - setup)
         if done:
             state = _arrived(state, t, here, move)
@@ -234,19 +234,19 @@ def control(p, world, state, obs):
             cmd["grip"].append((limb, hold))
 
     elif phase in dyno.PHASES:
-        changes, extra, outcome = dyno.step(p, state, obs)
+        changes, extra, outcome = dyno.step(style, state, obs)
         state = dict(state, **changes)
         for k, v in extra.items():
             cmd[k] += v
         if outcome == "drive":
-            state = _enter(state, "drive", t, here, move["pose"], speed=dyno.drive_speed(p))
+            state = _enter(state, "drive", t, here, move["pose"], speed=dyno.drive_speed(style))
         elif outcome == "caught":
             state = _arrived(state, t, here, move)
         elif outcome == "missed":
             state = _missed(state, obs, t, here, move, cmd)
 
-    sp, _ = setpoint(state, t, p)
-    q, cmd["rates"] = _rates(p, world, state, obs, sp)
+    sp, _ = setpoint(state, t, style)
+    q, cmd["rates"] = _rates(style, world, state, obs, sp)
     # unweighting: the limb about to let go goes slack so its load (and any locked-in squeeze) moves elsewhere
     cmd["slack"] = [state["move"]["limb"]] if state["phase"] == "prepare" else []
     return dict(state, q=q), cmd

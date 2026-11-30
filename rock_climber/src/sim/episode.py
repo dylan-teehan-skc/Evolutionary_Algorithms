@@ -1,4 +1,5 @@
 import math
+from dataclasses import replace
 
 from src.controller.controller import control, make_world, start
 from src.scoring.fitness import checkpoint_step, finish_grip, flow_score, score, supported
@@ -14,19 +15,19 @@ STALL_GAIN = 0.02  # m of new supported torso height that counts as progress for
 def run_episode(config, route, genes, on_frame=None):
     # shell: steps the controller in the physics world and records a compact trace; stops on a fall or blow-up
     man = Climber(config, route)
-    world, p = make_world(config, route), decode(genes)
+    world, style = make_world(config, route), decode(genes)
     dt, ep = config["body"]["dt"], config["episode"]
     obs = man.observe()
     state, y0, free, trace, end = start(obs), obs["torso"][1], 0.0, [], "time"
     # jump targets in order (V3+ only); the episode ends when a hand is on the top (FINISH button, or a held top hold)
-    jumps = list(route.get("dynos", [])) if p["version"] >= 3 else []
+    jumps = list(route.get("dynos", [])) if style.version >= 3 else []
     holds = route["holds"]
-    approach = dict(p, dyno_trigger=0.0) if jumps else p
-    reduction = p["final_setup_foot_reduction"]
-    final_setup = dict(approach, foot_pref=p["foot_pref"] * (1 - reduction))
-    final_launch = dict(p, foot_pref=final_setup["foot_pref"])
-    tuned_launch = final_jump_params(p)
-    tuned_setup_launch = dict(tuned_launch, foot_pref=final_launch["foot_pref"])
+    approach = replace(style, jump_willingness=0.0) if jumps else style
+    reduction = style.final_jump_foot_bonus_cut
+    final_setup = replace(approach, foot_move_bonus=style.foot_move_bonus * (1 - reduction))
+    final_launch = replace(style, foot_move_bonus=final_setup.foot_move_bonus)
+    tuned_launch = final_jump_params(style)
+    tuned_setup_launch = replace(tuned_launch, foot_move_bonus=final_launch.foot_move_bonus)
     checkpoint_times, checkpoint_since = [], None
     one_hand_ticks = 0
     drive_ended = -math.inf
@@ -138,7 +139,7 @@ def run_episode(config, route, genes, on_frame=None):
                 catches.append(pending["t"])
                 pending = None
             break
-        params = p if state.get("finish") else approach
+        params = style if state.get("finish") else approach
         if reduction and len(jumps) >= 2 and len(catches) == len(jumps) - 1 and not pending:
             params = final_launch if state.get("finish") else final_setup
         if len(jumps) >= 2 and state.get("finish") == jumps[-1]:
