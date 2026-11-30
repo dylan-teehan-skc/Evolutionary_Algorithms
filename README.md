@@ -40,4 +40,18 @@ uv run python main.py --evals 5000                                              
 | [4_first_full_climb](rock_climber/results/videos/4_first_full_climb.mp4) | first full climb, fitness 19.5 |
 | [learning_to_climb](rock_climber/results/videos/learning_to_climb.mp4) | the whole story, 6× speed |
 
+## How it works
+
+Each climber is 36 numbers. The GA scores every climber with one physics climb, keeps the 2 best, and breeds the rest.
+
+<p align="center"><img src="rock_climber/design/02_ga_loop.png" width="600" alt="One run of the climber GA"/></p>
+
+During a climb, the physics runs 60 times a second. Each time a move ends, the climber rates every possible move with its genes and does the best one.
+
+<p align="center"><img src="rock_climber/design/03_one_climb.png" width="600" alt="One climb: how one climber is scored"/></p>
+
+Fitness counts progress the climber holds, plus small extras for speed and getting close.
+
+<p align="center"><img src="rock_climber/design/05_fitness.png" width="760" alt="Fitness: one number for a whole climb"/></p>
+
 <p align="center">CS6524 Evolutionary Algorithms · Group 8 · Dylan Teehan and Edmund Phelan</p>
