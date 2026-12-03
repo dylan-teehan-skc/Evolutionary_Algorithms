@@ -53,7 +53,7 @@ def run_job(name, algo, settings_overrides, budget_per_dim, seeds, out_dir, job)
         return f"{name} f{function} {dimension}D: already done"
     ga_settings = yaml.safe_load((ROOT / "config.yaml").read_text())["ga"]
     settings = dict(ga_settings, max_evaluations=budget_per_dim * dimension, patience=None, **settings_overrides)
-    suite = cocoex.Suite("bbob", "", f"dimensions:{dimension} function_indices:{function}")
+    suite = cocoex.Suite("bbob", "instances: 1-15", f"dimensions:{dimension} function_indices:{function}")
     # COCO writes to ./exdata/<result_folder> and splits its options on spaces, so give it a relative folder
     os.chdir(out_dir)
     observer = cocoex.Observer("bbob", f"result_folder: {name}/f{function}_d{dimension} algorithm_name: {name}")
