@@ -9,3 +9,6 @@ rock_climber/benchmarks/bbob/exdata/*
 !rock_climber/benchmarks/bbob/exdata/ga/
 !rock_climber/benchmarks/bbob/exdata/random/
 rock_climber/benchmarks/bbob/ppdata/
+
+# benchmark run logs
+rock_climber/*.log

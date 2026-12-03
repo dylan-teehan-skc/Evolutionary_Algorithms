@@ -20,25 +20,26 @@ GA against random search (and optionally a hill climber) on the dyno wall, 30 se
 
 ```sh
 cd rock_climber
-caffeinate -i uv run python benchmark.py --algo ga --seeds 0-29        # results in benchmarks/dyno_wall/ga/
-caffeinate -i uv run python benchmark.py --algo random --seeds 0-29    # results in benchmarks/dyno_wall/random/
-caffeinate -i uv run python benchmark.py --algo hill --seeds 0-29      # optional: hill climber baseline
-uv run python benchmark.py --summary   # best/worst/mean/median/std, finish rate, Wilcoxon rank-sum, convergence.png
+caffeinate -ims uv run python -m benchmarks.run_climber --algo ga --seeds 0-29        # results in benchmarks/dyno_wall/ga/
+caffeinate -ims uv run python -m benchmarks.run_climber --algo random --seeds 0-29    # results in benchmarks/dyno_wall/random/
+caffeinate -ims uv run python -m benchmarks.run_climber --algo hill --seeds 0-29      # optional: hill climber baseline
+uv run python -m benchmarks.run_climber --summary   # best/worst/mean/median/std, finish rate, Wilcoxon rank-sum, convergence.png
 ```
 
-`--jobs` sets how many runs go at once (default: every core). `caffeinate -i` stops a Mac sleeping mid-run.
+`--jobs` sets how many runs go at once (default: every core). `caffeinate -ims` stops a Mac sleeping mid-run (keep the lid open).
 
 ### BBOB (external benchmark, published results)
 
-The same GA and random search on four functions from COCO's BBOB suite [Hansen et al.]: f1 Sphere, f3 Rastrigin, f8 Rosenbrock and f15 rotated Rastrigin, in 10D and 40D, with 30 seeds and 1000×D evaluations each. It takes minutes.
+The same GA, random search and hill climber on four functions from COCO's BBOB suite [Hansen et al.]: f1 Sphere, f3 Rastrigin, f8 Rosenbrock and f15 rotated Rastrigin, in 10D and 40D, with 30 seeds and 1000×D evaluations each. It takes minutes.
 
 ```sh
 cd rock_climber
-uv run python bbob.py --algo ga
-uv run python bbob.py --algo random
-uv run python bbob.py --algo ga --set mutation_sigma=0.05 --name ga_sigma0.05   # one parameter variant
-./bbob_sweeps.sh                           # every configuration in the report (sensitivity + ablation)
-uv run python bbob.py --summary            # markdown stats table, Wilcoxon vs random, convergence.png
+uv run python -m benchmarks.run_bbob --algo ga
+uv run python -m benchmarks.run_bbob --algo random
+uv run python -m benchmarks.run_bbob --algo hill
+uv run python -m benchmarks.run_bbob --algo ga --set mutation_sigma=0.05 --name ga_sigma0.05   # one parameter variant
+benchmarks/bbob_sweeps.sh                        # every configuration in the report (sensitivity + ablation)
+uv run python -m benchmarks.run_bbob --summary            # markdown stats table, Wilcoxon vs random, convergence.png
 # literature comparison: our runs next to a published GA and random search from the BBOB data archive
 uv run python -m cocopp -o benchmarks/bbob/ppdata benchmarks/bbob/exdata/ga benchmarks/bbob/exdata/random \
     bbob/2009/GA_nicolau bbob/2009/RANDOMSEARCH_auger
