@@ -27,6 +27,21 @@ uv run python benchmark.py --summary   # best/worst/mean/median/std, finish rate
 
 `--jobs` sets how many runs go at once (default: every core). `caffeinate -i` stops a Mac sleeping mid-run.
 
+### BBOB (external benchmark, published results)
+
+The same GA and random search on four functions from COCO's BBOB suite [Hansen et al.]: f1 Sphere, f3 Rastrigin, f8 Rosenbrock and f15 rotated Rastrigin, in 10D and 40D, with 30 seeds and 1000×D evaluations each. It takes minutes.
+
+```sh
+cd rock_climber
+uv run python bbob.py --algo ga
+uv run python bbob.py --algo random
+uv run python bbob.py --algo ga --set mutation_sigma=0.05 --name ga_sigma0.05   # parameter variant / ablation
+uv run python bbob.py --summary            # markdown stats table, Wilcoxon vs random, convergence.png
+# literature comparison: our runs next to a published GA and random search from the BBOB data archive
+uv run python -m cocopp -o benchmarks/bbob/ppdata benchmarks/bbob/exdata/ga benchmarks/bbob/exdata/random \
+    bbob/2009/GA_nicolau bbob/2009/RANDOMSEARCH_auger
+```
+
 ## Overview
 
 **Goal:** a stickman in a physics simulation learns to reach the top of a wall using only evolved behaviour. We may change the wall, the score and what the body can do, but never which move it makes.
