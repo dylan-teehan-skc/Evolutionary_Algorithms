@@ -35,7 +35,8 @@ The same GA and random search on four functions from COCO's BBOB suite [Hansen e
 cd rock_climber
 uv run python bbob.py --algo ga
 uv run python bbob.py --algo random
-uv run python bbob.py --algo ga --set mutation_sigma=0.05 --name ga_sigma0.05   # parameter variant / ablation
+uv run python bbob.py --algo ga --set mutation_sigma=0.05 --name ga_sigma0.05   # one parameter variant
+./bbob_sweeps.sh                           # every configuration in the report (sensitivity + ablation)
 uv run python bbob.py --summary            # markdown stats table, Wilcoxon vs random, convergence.png
 # literature comparison: our runs next to a published GA and random search from the BBOB data archive
 uv run python -m cocopp -o benchmarks/bbob/ppdata benchmarks/bbob/exdata/ga benchmarks/bbob/exdata/random \

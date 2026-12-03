@@ -33,6 +33,7 @@ from benchmark import SEARCHES, best_so_far, parse_seeds
 ROOT = Path(__file__).resolve().parent
 FUNCTIONS = {1: "Sphere", 3: "Rastrigin", 8: "Rosenbrock", 15: "Rastrigin rotated"}
 TARGET = 1e-8  # COCO's final target: f - f_opt below this counts as solved
+CURVE_POINTS = 200
 
 
 def optimum(problem):
@@ -68,8 +69,11 @@ def run_job(name, algo, settings_overrides, budget_per_dim, seeds, out_dir, job)
 
         options = {"stop": lambda: problem.final_target_hit} if algo == "ga" else {}  # stop once COCO's target is hit
         result = SEARCHES[algo](evaluate, dimension, settings, seed, **options)
-        curve = [[h["evaluations"], -h["best_score"] - f_opt] for h in result["history"]]
-        runs.append({"seed": seed, "instance": seed % 15 + 1, "precision": curve[-1][1],
+        full = [[h["evaluations"], -h["best_score"] - f_opt] for h in result["history"]]
+        # ~200 log-spaced samples of the best-so-far step curve: what the plots read, at a fraction of the size
+        points = sorted(set(np.geomspace(full[0][0], full[-1][0], CURVE_POINTS).astype(int)) | {full[-1][0]})
+        curve = [[int(e), float(f"{best_so_far(full, e):.4g}")] for e in points]
+        runs.append({"seed": seed, "instance": seed % 15 + 1, "precision": full[-1][1],
                      "evaluations": result["evaluations"], "curve": curve})
         problem.free()
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -104,6 +108,25 @@ def summarise(out_dir, names):
                   f"| {max(final):.3g} | {statistics.mean(final):.3g} | {statistics.median(final):.3g} "
                   f"| {statistics.stdev(final):.3g} | {sum(x <= TARGET for x in final)}/{len(final)} "
                   f"| {'' if p is None else f'{p:.3g}'} |")
+
+    if len(names) > 2 and "ga" in names:  # sensitivity view: every configuration against the baseline GA
+        print("\nMedian f - f_opt; + better / - worse than the baseline ga (Wilcoxon rank-sum, p < 0.05)\n")
+        print("| config | " + " | ".join(f"f{f} {d}D" for f, d in jobs) + " |")
+        print("|---" * (len(jobs) + 1) + "|")
+        for name in names:
+            cells = []
+            for function, dimension in jobs:
+                result, baseline = results.get((name, function, dimension)), results.get(("ga", function, dimension))
+                if not result:
+                    cells.append("")
+                    continue
+                final = [run["precision"] for run in result["runs"]]
+                reference = [run["precision"] for run in baseline["runs"]]
+                mark = ""
+                if name != "ga" and ranksums(final, reference).pvalue < 0.05:
+                    mark = " +" if statistics.median(final) < statistics.median(reference) else " -"
+                cells.append(f"{statistics.median(final):.3g}{mark}")
+            print(f"| {name} | " + " | ".join(cells) + " |")
 
     dimensions = sorted({d for _, d in jobs})
     functions = sorted({f for f, _ in jobs})

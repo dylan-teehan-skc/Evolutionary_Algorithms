@@ -3,3 +3,9 @@ __pycache__/
 .venv/
 results/
 .planning/
+
+# BBOB: keep COCO-format data only for the configurations compared with the published archive
+rock_climber/benchmarks/bbob/exdata/*
+!rock_climber/benchmarks/bbob/exdata/ga/
+!rock_climber/benchmarks/bbob/exdata/random/
+rock_climber/benchmarks/bbob/ppdata/
