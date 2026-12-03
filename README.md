@@ -14,6 +14,19 @@ uv run python tools/render_climber.py results/climbers/best_climber.json best.mp
 uv run python main.py --evals 5000                                                   # train a new one, ~40 min
 ```
 
+## Benchmarks
+
+GA against random search on the dyno wall, 30 seeded runs each with 1000 evaluations. Each seed runs in its own process, finished seeds are skipped, so a stopped run can be restarted, and the seed ranges can be split across machines.
+
+```sh
+cd rock_climber
+caffeinate -i uv run python benchmark.py --algo ga --seeds 0-29        # results in benchmarks/dyno_wall/ga/
+caffeinate -i uv run python benchmark.py --algo random --seeds 0-29    # results in benchmarks/dyno_wall/random/
+uv run python benchmark.py --summary   # best/worst/mean/median/std, finish rate, Wilcoxon rank-sum, convergence.png
+```
+
+`--jobs` sets how many runs go at once (default: every core). `caffeinate -i` stops a Mac sleeping mid-run.
+
 ## Overview
 
 **Goal:** a stickman in a physics simulation learns to reach the top of a wall using only evolved behaviour. We may change the wall, the score and what the body can do, but never which move it makes.
