@@ -9,13 +9,12 @@ import argparse
 import json
 import math
 from functools import partial
-from multiprocessing import Pool
 from pathlib import Path
 
 import yaml
 
 from src.controller.genome import GENES
-from src.ga.evolution import evolve
+from src.ga.runner import run
 from src.sim.episode import evaluate, evaluate_qd, run_episode
 from src.video.clips import evenly_spread, improved_generations, next_version
 from src.video.render import write_progression
@@ -60,13 +59,12 @@ def run_search(config, route, options, stop_file):
         ga_settings["patience"] = None
     seeds = [json.loads(Path(path).read_text())["best_genome"] for path in options.seed_from]
     checkpoint_path = options.output_dir / f"{route.name}_best_so_far.json"
-    with Pool(options.workers) as pool:
-        shared = dict(mapper=pool.map, seeds=seeds, stop=stop_file.exists,
-                      on_generation=partial(report, checkpoint_path, options, route))
-        if options.qd:
-            return evolve(partial(evaluate_qd, config, route), len(GENES), ga_settings, options.seed, archive_share=0.5,
-                          **shared)
-        return evolve(partial(evaluate, config, route), len(GENES), ga_settings, seed=options.seed, **shared)
+    shared = dict(workers=options.workers, seeds=seeds, stop=stop_file.exists,
+                  on_generation=partial(report, checkpoint_path, options, route))
+    if options.qd:
+        return run(partial(evaluate_qd, config, route), len(GENES), ga_settings, options.seed, archive_share=0.5,
+                   **shared)
+    return run(partial(evaluate, config, route), len(GENES), ga_settings, options.seed, **shared)
 
 
 def save_run(path, result, config, route, options):

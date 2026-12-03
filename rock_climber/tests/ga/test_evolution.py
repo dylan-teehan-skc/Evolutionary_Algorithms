@@ -1,7 +1,11 @@
 import random
 import unittest
 
-from src.ga.evolution import blend, diversity, evolve, initialise, mutate, tournament
+from src.ga.crossover import blend
+from src.ga.evolution import diversity, evolve
+from src.ga.initialisation import initialise
+from src.ga.mutation import mutate
+from src.ga.selection import tournament
 
 SETTINGS = {"population_size": 10, "elites": 2, "max_evaluations": 50,
             "mutation_prob": 0.2, "mutation_sigma": 0.1, "tournament_size": 3}

@@ -1,4 +1,6 @@
-"""Real-coded genetic algorithm on genomes in [0, 1]^n, with an optional MAP-Elites archive.
+"""The GA loop: real-coded genomes in [0, 1]^n, generational with elitism, optional MAP-Elites archive.
+
+The operators live in their own modules (initialisation, selection, crossover, mutation, fitness).
 
 Every run uses one seeded random.Random, so the same seed and settings always give the same run.
 `settings` holds population_size, elites, tournament_size, mutation_prob, mutation_sigma, max_evaluations
@@ -6,64 +8,17 @@ and optionally patience (stop after that many generations without a new best).
 """
 import random
 
-
-def initialise(rng, size, gene_count):
-    return [[rng.random() for _ in range(gene_count)] for _ in range(size)]
-
-
-def tournament(rng, population, scores, size):
-    contestants = rng.choices(range(len(population)), k=size)
-    return population[max(contestants, key=lambda i: scores[i])]
-
-
-def blend(rng, parent_a, parent_b):
-    """Arithmetic crossover: one random weight per gene; the two children mirror each other."""
-    child_a, child_b = [], []
-    for gene_a, gene_b in zip(parent_a, parent_b):
-        weight = rng.random()
-        child_a.append(weight * gene_a + (1 - weight) * gene_b)
-        child_b.append((1 - weight) * gene_a + weight * gene_b)
-    return child_a, child_b
-
-
-def mutate(rng, genome, prob, sigma):
-    return [min(1.0, max(0.0, gene + rng.gauss(0, sigma))) if rng.random() < prob else gene for gene in genome]
+from src.ga.crossover import blend
+from src.ga.fitness import ScoreCache
+from src.ga.initialisation import initialise
+from src.ga.mutation import mutate
+from src.ga.selection import tournament
 
 
 def diversity(population):
     """Mean Euclidean distance between every pair of genomes: how spread out the search still is."""
     pairs = [(a, b) for i, a in enumerate(population) for b in population[i + 1:]]
     return sum(sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5 for a, b in pairs) / max(1, len(pairs))
-
-
-def insert(archive, genome, score, cell):
-    """MAP-Elites archive {cell: (score, genome)}: keep the genome if its cell is new or it beats the cell's best."""
-    if cell in archive and archive[cell][0] >= score:
-        return False
-    archive[cell] = (score, list(genome))
-    return True
-
-
-class ScoreCache:
-    """Scores genomes in batches; a genome scored before is not evaluated again and costs no budget.
-
-    With an archive, `evaluate` returns (score, cell) and every scored genome is offered to the archive."""
-
-    def __init__(self, evaluate, mapper, archive=None):
-        self.evaluate, self.mapper, self.archive, self.scores = evaluate, mapper, archive, {}
-
-    def __len__(self):
-        return len(self.scores)
-
-    def score(self, genomes):
-        new = list(dict.fromkeys(tuple(genome) for genome in genomes if tuple(genome) not in self.scores))
-        for key, result in zip(new, self.mapper(self.evaluate, [list(genome) for genome in new])):
-            if self.archive is None:
-                self.scores[key] = result
-            else:
-                self.scores[key] = result[0]
-                insert(self.archive, key, result[0], result[1])
-        return [self.scores[tuple(genome)] for genome in genomes]
 
 
 def _first_generation(rng, settings, gene_count, seeds):
