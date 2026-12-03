@@ -236,7 +236,7 @@ The per-function ECDFs produced by `cocopp` are in `docs/figures/ecdf_f*.png`. F
 
 ## 8. The dyno wall (the target problem)
 
-> **Status: results pending.** The 30-seed runs are in progress:
+> **Status: GA results pending.** Random search is complete (30/30 seeds). Still running or to be run:
 > GA (seeds 0–29), random search (seeds 0–29) and hill climber (seeds 0–29), each with **1000 climbs** per run.
 > The table, convergence curves and Wilcoxon tests below will be filled in from `uv run python -m benchmarks.run_climber --summary`.
 
@@ -247,7 +247,7 @@ The per-function ECDFs produced by `cocopp` are in `docs/figures/ecdf_f*.png`. F
 | Algorithm | Best | Worst | Mean | Median | Std | FINISH rate | p vs GA |
 |---|---|---|---|---|---|---|---|
 | GA | | | | | | | |
-| Random search | | | | | | | |
+| Random search | 11.40 | 7.24 | 7.57 | 7.29 | 0.89 | 0/30 | |
 | Hill climber | | | | | | | |
 
 *(Convergence figure: `benchmarks/dyno_wall/convergence.png`.)*
