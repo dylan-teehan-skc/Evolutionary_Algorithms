@@ -16,12 +16,13 @@ uv run python main.py --evals 5000                                              
 
 ## Benchmarks
 
-GA against random search on the dyno wall, 30 seeded runs each with 1000 evaluations. Each seed runs in its own process, finished seeds are skipped, so a stopped run can be restarted, and the seed ranges can be split across machines.
+GA against random search (and optionally a hill climber) on the dyno wall, 30 seeded runs each with 1000 evaluations. Each seed runs in its own process, finished seeds are skipped, so a stopped run can be restarted, and the seed ranges can be split across machines.
 
 ```sh
 cd rock_climber
 caffeinate -i uv run python benchmark.py --algo ga --seeds 0-29        # results in benchmarks/dyno_wall/ga/
 caffeinate -i uv run python benchmark.py --algo random --seeds 0-29    # results in benchmarks/dyno_wall/random/
+caffeinate -i uv run python benchmark.py --algo hill --seeds 0-29      # optional: hill climber baseline
 uv run python benchmark.py --summary   # best/worst/mean/median/std, finish rate, Wilcoxon rank-sum, convergence.png
 ```
 

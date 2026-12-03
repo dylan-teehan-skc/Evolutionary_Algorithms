@@ -1,4 +1,4 @@
-"""Benchmark the GA against random search on the dyno wall: many seeded runs, then statistics and convergence curves.
+"""Benchmark the GA against random search and a hill climber on the dyno wall: many seeded runs, then statistics and convergence curves.
 
 Run (each seed is one independent run in its own process; finished seeds are skipped, so it can be restarted):
     uv run python benchmark.py --algo ga --seeds 0-29
@@ -19,6 +19,7 @@ import yaml
 
 from src.controller.genome import GENES
 from src.ga.evolution import evolve
+from src.ga.hill_climber import hill_climber
 from src.ga.random_search import random_search
 from src.ga.runner import run
 from src.sim.episode import evaluate, run_episode
@@ -26,7 +27,7 @@ from src.train import ROUTE_PATH
 from src.walls.routes import load
 
 ROOT = Path(__file__).resolve().parent
-SEARCHES = {"ga": evolve, "random": random_search}
+SEARCHES = {"ga": evolve, "random": random_search, "hill": hill_climber}
 
 
 def parse_seeds(text):
@@ -84,9 +85,10 @@ def summarise(out_dir):
               f"{statistics.median(scores):8.2f}{statistics.stdev(scores) if len(scores) > 1 else 0:8.2f}"
               f"{sum(r['finished'] for r in records) / len(records):8.0%}")
         print(f"{'':8}seeds: {', '.join(str(r['seed']) for r in records)}")
-    if all(len(runs.get(algo, [])) > 1 for algo in SEARCHES):
-        statistic, p = ranksums([r["best_score"] for r in runs["ga"]], [r["best_score"] for r in runs["random"]])
-        print(f"Wilcoxon rank-sum, ga vs random: statistic {statistic:.3f}, p = {p:.3g}")
+    for other in (algo for algo in runs if algo != "ga"):
+        if len(runs.get("ga", [])) > 1 and len(runs[other]) > 1:
+            statistic, p = ranksums([r["best_score"] for r in runs["ga"]], [r["best_score"] for r in runs[other]])
+            print(f"Wilcoxon rank-sum, ga vs {other}: statistic {statistic:.3f}, p = {p:.3g}")
 
     figure, axes = plt.subplots(figsize=(8, 5))
     for algo, records in runs.items():
