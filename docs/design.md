@@ -90,10 +90,10 @@ The code is layered so that the evolutionary algorithm knows nothing about climb
 At every decision point the planner lists every feasible "limb → hold" move (and every jump), scores each one with the evolved weights, and performs the best. **The route therefore emerges from the genes. It is never written down.**
 
 **Why this representation.**
-- **Real-valued, not binary.** Every setting is continuous. Real coding avoids the Hamming cliffs and precision limits of binary encoding and lets crossover produce intermediate values (Eiben and Smith, 2015, ch. 4).
+- **Real-valued, not binary.** Every setting is continuous. Real coding avoids the Hamming cliffs and precision limits of binary encoding and lets crossover produce intermediate values [1, ch. 4].
 - **A shared [0, 1] scale.** The genes have very different units (metres, seconds, radians, gains). Normalising them means one mutation size, σ = 0.1 ("10% of the gene's range"), suits every gene.
 - **Preferences, not joint angles.** In Assignment 01 the ladder genome stored joint poses for a fixed four-phase cycle. A wall with 79 holds has no fixed cycle, so the genome instead encodes how to *choose* and *execute* moves. Its length stays the same whatever the wall.
-- **Fixed body, evolved controller.** Following Gallagher et al. (1996), the body is designed by hand and only the controller evolves. This keeps the search space small, compared with co-evolving body and brain as in Sims (1994).
+- **Fixed body, evolved controller.** Following Gallagher et al. [2], the body is designed by hand and only the controller evolves. This keeps the search space small, compared with co-evolving body and brain as in Sims [3].
 - **Separate genes for the last jump.** One genome drives the whole wall, so jump settings that suit the first two dynos can hurt the last one. The last dyno goes up and to the left from a different pose, and the climber kept missing it by about 5 cm. Four "final jump" genes adjust the jump settings for that dyno only.
 
 ---
@@ -126,9 +126,9 @@ score = verified checkpoints                       (integer, 1 each, 14 on the w
 | Speed | ≤ 0.5 | The same climb done faster scores more. |
 | Shaping | ≤ 0.15 each | Credit for rising after a catch and for nearly catching the next jump (scaled over 0.6 m). This gives the hardest step, the dyno, a gradient. |
 
-**The key invariant:** partial progress, quality, speed and shaping together stay **below 1**. So **one more checkpoint or jump always beats any amount of style** (tested: `test_one_more_checkpoint_late_still_beats_stopping_early_and_fast`). The fractional terms are reward shaping (Ng, Harada and Russell, 1999): they guide the search between integer milestones, but cannot change the ordering of real achievements.
+**The key invariant:** partial progress, quality, speed and shaping together stay **below 1**. So **one more checkpoint or jump always beats any amount of style** (tested: `test_one_more_checkpoint_late_still_beats_stopping_early_and_fast`). The fractional terms are reward shaping [4]: they guide the search between integer milestones, but cannot change the ordering of real achievements.
 
-**Guarding against exploits.** Evolution exploits any gap between what is measured and what is meant, including physics-engine glitches (Lehman et al., 2020). The defences:
+**Guarding against exploits.** Evolution exploits any gap between what is measured and what is meant, including physics-engine glitches [5]. The defences:
 - progress is measured on the torso, not a hand, so stretching an arm doesn't count;
 - checkpoints must be held, supported and slow-moving;
 - grips only attach within 4 cm and below a maximum hand speed;
@@ -151,7 +151,7 @@ score = verified checkpoints                       (integer, 1 each, 14 on the w
 | **Replacement** | Generational with elitism: the 2 best carry over unchanged, keeping their scores, and children fill the remaining 28 places. | `evolution.py` |
 | **Evaluation** | A batch is scored in parallel. A cache means a genome already scored is never simulated again and costs no budget. | `fitness.py`, `runner.py` |
 
-**Optional enhancement: a MAP-Elites archive (`--qd`).** The climber's landscape is deceptive. A climber that sets up a dyno well but fails it scores *below* one that climbs statically and gives up, so the population can lose the stepping stones a jump needs. With `--qd`, every scored climber is offered to an archive with one cell per (jumps caught, 0.2 m band of the highest supported torso height), keeping the best climber per cell (Mouret and Clune, 2015). Half of all parents are then drawn from the archive. This keeps diverse partial solutions breeding.
+**Optional enhancement: a MAP-Elites archive (`--qd`).** The climber's landscape is deceptive. A climber that sets up a dyno well but fails it scores *below* one that climbs statically and gives up, so the population can lose the stepping stones a jump needs. With `--qd`, every scored climber is offered to an archive with one cell per (jumps caught, 0.2 m band of the highest supported torso height), keeping the best climber per cell [6]. Half of all parents are then drawn from the archive. This keeps diverse partial solutions breeding.
 
 ---
 
@@ -178,7 +178,7 @@ A budget is used instead of a fitness target because the maximum score is not kn
 | Gene range | [0, 1] | One mutation size suits every gene | — |
 | Population | 30 | Every climber costs a full physics climb, so a small population gives more generations for the same budget. With 30, the GA beat random search on both ladders in Assignment 01 (median 6.52 vs 3.59). | On BBOB, 10 is better on smooth functions and 100 is better only on the hardest (f15 40D). 30 is a compromise. |
 | Budget | 5000 evaluations for training, 1000 for benchmark runs | Training: about 167 generations, around 40 min on 8 cores. Benchmarks: 30 runs per algorithm must fit overnight on a laptop. The best development climber finished within 771 evaluations. | — |
-| Selection | Tournament, size 3 | Moderate pressure: the best usually wins, but weaker climbers still breed (Miller and Goldberg, 1995). On OneMax in our earlier work, tournament reached 100/100 where roulette stalled at 99. | Size 2 is worse or the same everywhere. Size 5 is better on smooth functions and the same on f15. |
+| Selection | Tournament, size 3 | Moderate pressure: the best usually wins, but weaker climbers still breed [7]. On OneMax in our earlier work, tournament reached 100/100 where roulette stalled at 99. | Size 2 is worse or the same everywhere. Size 5 is better on smooth functions and the same on f15. |
 | Crossover rate | 1.0 | Every child mixes two parents. The elites already protect the best, so nothing is lost. | — |
 | Mutation chance | 0.15 per gene | About 5 of the 36 genes change per child: small steps around good climbers | The most sensitive setting: 0.05 is much better on smooth functions and worse on f15 10D. 0.5 is worse everywhere. |
 | Mutation size | σ = 0.1 | 10% of a gene's range: a nudge, not a jump. When a run stalled, restarting with 0.25 / 0.18 beat the old best within 38 generations. | Smaller σ is better for fine convergence and worse on multimodal functions. 0.2 is worse almost everywhere. |
@@ -193,14 +193,14 @@ A budget is used instead of a fitness target because the maximum score is not kn
 
 | Design choice | Source |
 |---|---|
-| Fixed, hand-designed body, evolved controller only | Gallagher et al. (1996), evolved controllers for a fixed hexapod; Sims (1994) for the alternative of co-evolving body and brain, which we rejected as too large a search space |
-| Fitness built from verified, sustained achievements, with replay checks | Lehman et al. (2020), on evolved agents exploiting misspecified fitness and simulator bugs |
-| Fractional shaping terms that cannot override real progress | Ng, Harada and Russell (1999), potential-based reward shaping |
-| Real coding, blend crossover, Gaussian mutation | Eiben and Smith (2015), ch. 4 |
-| Tournament selection, size 3 | Miller and Goldberg (1995) |
-| Elitism | De Jong (1975) |
-| MAP-Elites archive for a deceptive landscape | Mouret and Clune (2015) |
-| Benchmarking on BBOB, Wilcoxon tests | Hansen et al. (2021); Derrac et al. (2011) (see the test report) |
+| Fixed, hand-designed body, evolved controller only | Gallagher et al. [2], evolved controllers for a fixed hexapod; Sims [3] for the alternative of co-evolving body and brain, which we rejected as too large a search space |
+| Fitness built from verified, sustained achievements, with replay checks | Lehman et al. [5], on evolved agents exploiting misspecified fitness and simulator bugs |
+| Fractional shaping terms that cannot override real progress | Ng et al. [4], potential-based reward shaping |
+| Real coding, blend crossover, Gaussian mutation | Eiben and Smith [1, ch. 4] |
+| Tournament selection, size 3 | Miller and Goldberg [7] |
+| Elitism | De Jong [8] |
+| MAP-Elites archive for a deceptive landscape | Mouret and Clune [6] |
+| Benchmarking on BBOB, Wilcoxon tests | Hansen et al. [9]; Derrac et al. [10] (see the test report) |
 
 ---
 
@@ -225,13 +225,13 @@ The GA operators and their parameter values (§6, §8) are **unchanged** from As
 
 ## References
 
-- De Jong, K. A. (1975). *An analysis of the behavior of a class of genetic adaptive systems*. PhD thesis, University of Michigan.
-- Derrac, J., García, S., Molina, D. and Herrera, F. (2011). A practical tutorial on the use of nonparametric statistical tests as a methodology for comparing evolutionary and swarm intelligence algorithms. *Swarm and Evolutionary Computation*, 1(1), 3–18.
-- Eiben, A. E. and Smith, J. E. (2015). *Introduction to Evolutionary Computing* (2nd ed.). Springer.
-- Gallagher, J. C., Beer, R. D., Espenschied, K. S. and Quinn, R. D. (1996). Application of evolved locomotion controllers to a hexapod robot. *Robotics and Autonomous Systems*, 19(1), 95–103.
-- Hansen, N., Auger, A., Ros, R., Mersmann, O., Tušar, T. and Brockhoff, D. (2021). COCO: a platform for comparing continuous optimizers in a black-box setting. *Optimization Methods and Software*, 36(1), 114–144.
-- Lehman, J., Clune, J., Misevic, D. et al. (2020). The surprising creativity of digital evolution: a collection of anecdotes from the evolutionary computation and artificial life research communities. *Artificial Life*, 26(2), 274–306.
-- Miller, B. L. and Goldberg, D. E. (1995). Genetic algorithms, tournament selection, and the effects of noise. *Complex Systems*, 9(3), 193–212.
-- Mouret, J.-B. and Clune, J. (2015). Illuminating search spaces by mapping elites. *arXiv:1504.04909*.
-- Ng, A. Y., Harada, D. and Russell, S. (1999). Policy invariance under reward transformations: theory and application to reward shaping. *Proceedings of ICML 1999*, 278–287.
-- Sims, K. (1994). Evolving virtual creatures. *Proceedings of SIGGRAPH '94*, 15–22.
+[1] A. E. Eiben and J. E. Smith, *Introduction to Evolutionary Computing*, 2nd ed. Berlin, Germany: Springer, 2015.  
+[2] J. C. Gallagher, R. D. Beer, K. S. Espenschied, and R. D. Quinn, "Application of evolved locomotion controllers to a hexapod robot," *Robotics and Autonomous Systems*, vol. 19, no. 1, pp. 95–103, 1996.  
+[3] K. Sims, "Evolving virtual creatures," in *Proc. SIGGRAPH '94*, 1994, pp. 15–22.  
+[4] A. Y. Ng, D. Harada, and S. Russell, "Policy invariance under reward transformations: Theory and application to reward shaping," in *Proc. 16th Int. Conf. Machine Learning (ICML)*, 1999, pp. 278–287.  
+[5] J. Lehman, J. Clune, D. Misevic *et al.*, "The surprising creativity of digital evolution: A collection of anecdotes from the evolutionary computation and artificial life research communities," *Artificial Life*, vol. 26, no. 2, pp. 274–306, 2020.  
+[6] J.-B. Mouret and J. Clune, "Illuminating search spaces by mapping elites," arXiv:1504.04909, 2015.  
+[7] B. L. Miller and D. E. Goldberg, "Genetic algorithms, tournament selection, and the effects of noise," *Complex Systems*, vol. 9, no. 3, pp. 193–212, 1995.  
+[8] K. A. De Jong, "An analysis of the behavior of a class of genetic adaptive systems," Ph.D. dissertation, Univ. of Michigan, Ann Arbor, MI, USA, 1975.  
+[9] N. Hansen, A. Auger, R. Ros, O. Mersmann, T. Tušar, and D. Brockhoff, "COCO: A platform for comparing continuous optimizers in a black-box setting," *Optimization Methods and Software*, vol. 36, no. 1, pp. 114–144, 2021.  
+[10] J. Derrac, S. García, D. Molina, and F. Herrera, "A practical tutorial on the use of nonparametric statistical tests as a methodology for comparing evolutionary and swarm intelligence algorithms," *Swarm and Evolutionary Computation*, vol. 1, no. 1, pp. 3–18, 2011.  

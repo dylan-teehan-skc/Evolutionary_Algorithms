@@ -17,8 +17,8 @@ Every number below can be reproduced with the commands in Section 10.
 
 Results from a stochastic optimiser only mean something next to results on shared problems. Two families dominate the literature on continuous optimisation:
 
-- **COCO / BBOB** (Hansen et al., 2009; Hansen et al., 2021). This is a suite of 24 noiseless functions grouped by property (separable, ill-conditioned, multimodal, weakly structured), defined in 2 to 40 dimensions, with several randomised *instances* of each function. Each instance shifts and rotates the optimum, so an algorithm cannot exploit a known location. COCO keeps a public archive of results for more than 200 algorithms, collected under one shared experimental procedure. That archive is what makes a like-for-like literature comparison possible.
-- **The CEC competition suites** (for example Liang, Qu and Suganthan, 2013). These are similar shifted and rotated functions used in the annual IEEE CEC competitions.
+- **COCO / BBOB** [1], [2]. This is a suite of 24 noiseless functions grouped by property (separable, ill-conditioned, multimodal, weakly structured), defined in 2 to 40 dimensions, with several randomised *instances* of each function. Each instance shifts and rotates the optimum, so an algorithm cannot exploit a known location. COCO keeps a public archive of results for more than 200 algorithms, collected under one shared experimental procedure. That archive is what makes a like-for-like literature comparison possible.
+- **The CEC competition suites** (for example [3]). These are similar shifted and rotated functions used in the annual IEEE CEC competitions.
 
 The functions most used across both families are Sphere, Rastrigin and Rosenbrock, together with their rotated versions. They are the canonical tests for convergence speed, escaping local optima and handling dependent variables.
 
@@ -27,11 +27,11 @@ The functions most used across both families are Sphere, Rastrigin and Rosenbroc
 The literature measures performance in two complementary ways:
 
 - **Fixed budget, the CEC style.** Run each algorithm for a fixed number of evaluations, then report the best, worst, mean, median and standard deviation of the final error f − f_opt over many independent runs (CEC uses 25 to 51).
-- **Fixed target, the COCO style.** Count the evaluations an algorithm needs to reach each of a ladder of targets f − f_opt ∈ [10², 10⁻⁸]. Results are shown as empirical cumulative distribution functions (ECDFs) of these runtimes (Hansen et al., 2021). This rewards speed and does not depend on an arbitrary stopping point.
+- **Fixed target, the COCO style.** Count the evaluations an algorithm needs to reach each of a ladder of targets f − f_opt ∈ [10², 10⁻⁸]. Results are shown as empirical cumulative distribution functions (ECDFs) of these runtimes [2]. This rewards speed and does not depend on an arbitrary stopping point.
 
-**Statistical testing.** EA results are not normally distributed, often skewed and sometimes bounded, so non-parametric tests are recommended over t-tests. For comparing two algorithms on one problem, the standard choice is the **Wilcoxon rank-sum test** (Mann–Whitney U) (Derrac et al., 2011).
+**Statistical testing.** EA results are not normally distributed, often skewed and sometimes bounded, so non-parametric tests are recommended over t-tests. For comparing two algorithms on one problem, the standard choice is the **Wilcoxon rank-sum test** (Mann–Whitney U) [4].
 
-**Baselines.** **Pure random search** is the standard floor (Auger and Ros, 2009). It has its own entry in the BBOB archive, so any algorithm worth reporting must beat it. A **hill climber**, or (1+1) strategy, is a stronger and more informative baseline. It keeps the variation operator but removes the population. Comparing against it isolates what the population and crossover contribute.
+**Baselines.** **Pure random search** is the standard floor [5]. It has its own entry in the BBOB archive, so any algorithm worth reporting must beat it. A **hill climber**, or (1+1) strategy, is a stronger and more informative baseline. It keeps the variation operator but removes the population. Comparing against it isolates what the population and crossover contribute.
 
 ### 1.3 How this shaped our test design
 
@@ -43,7 +43,7 @@ The literature measures performance in two complementary ways:
 | Budget of 1000 × D evaluations | Long enough to separate the algorithms, short enough for 30 runs of every configuration on a laptop. The same budget is used for the literature comparison. |
 | 30 runs, seeds 0–29 | The spec's minimum, and within the range used in CEC practice. |
 | Fixed-budget stats **and** fixed-target ECDFs | Both styles from §1.2, so our results can be read against either part of the literature. |
-| Wilcoxon rank-sum, p < 0.05 | The non-parametric test recommended by Derrac et al. (2011). |
+| Wilcoxon rank-sum, p < 0.05 | The non-parametric test recommended by Derrac et al. [4]. |
 | Random search **and** hill climber baselines | The floor, plus a test of what the population and crossover add. |
 
 **Table 1. The four BBOB functions.**
@@ -180,7 +180,7 @@ The GA's main addition beyond the textbook generational GA is **elitism**: the 2
 
 Without elitism, results are **significantly worse on all 8 problems**, by 1.4× to 180×. Without elites, the best genome is lost whenever crossover and mutation fail to reproduce it, so the population drifts away from good regions. With blend crossover pulling children towards the population average, this happens often. Elitism is cheap, costing 2 of 30 slots per generation, and essential to this design.
 
-The GA has a second enhancement used only on the climber: an optional MAP-Elites archive, which feeds parents from a grid of behaviourally distinct climbers (Mouret and Clune, 2015). It needs a behaviour descriptor that BBOB functions do not have, so it was not ablated here.
+The GA has a second enhancement used only on the climber: an optional MAP-Elites archive, which feeds parents from a grid of behaviourally distinct climbers [6]. It needs a behaviour descriptor that BBOB functions do not have, so it was not ablated here.
 
 ---
 
@@ -188,9 +188,9 @@ The GA has a second enhancement used only on the climber: an optional MAP-Elites
 
 We compared against three algorithms from the 2009 BBOB archive, read with `cocopp` at **exactly our budget** (1000 × D evaluations), on the same functions, dimensions and instances (1–15):
 
-- **RANDOMSEARCH_auger:** pure random search (Auger and Ros, 2009).
-- **GA_nicolau:** a simple genetic algorithm (Nicolau, 2009).
-- **BIPOP-CMA-ES:** a state-of-the-art evolution strategy, included as an upper reference (Hansen, 2009).
+- **RANDOMSEARCH_auger:** pure random search [5].
+- **GA_nicolau:** a simple genetic algorithm [7].
+- **BIPOP-CMA-ES:** a state-of-the-art evolution strategy, included as an upper reference [8].
 
 **Table 4. Median f − f_opt after 1000 × D evaluations.** Our columns: 30 runs. Archive columns: 15 runs.
 
@@ -228,31 +228,45 @@ The per-function ECDFs produced by `cocopp` are in `docs/figures/ecdf_f*.png`. F
 
 ## 7. Where the design falls short, and why
 
-- **Arithmetic (blend) crossover contracts the population.** Every child is a convex combination of its parents, so it lies on the segment between them. The population's spread can only shrink through crossover, and only mutation can restore it. This fits the GA stalling on Rosenbrock (Figure 1, f8 10D) and its sensitivity to σ. Operators that can sample outside the parents' range, such as **BLX-α** (Eshelman and Schaffer, 1993) or **SBX** (Deb and Agrawal, 1995), are the standard fix, and the first change we would make.
+- **Arithmetic (blend) crossover contracts the population.** Every child is a convex combination of its parents, so it lies on the segment between them. The population's spread can only shrink through crossover, and only mutation can restore it. This fits the GA stalling on Rosenbrock (Figure 1, f8 10D) and its sensitivity to σ. Operators that can sample outside the parents' range, such as **BLX-α** [9] or **SBX** [10], are the standard fix, and the first change we would make.
 - **Mutation is axis-aligned and isotropic.** Gaussian noise on individual genes cannot adapt its shape to a rotated or ill-conditioned landscape. That is where CMA-ES wins (§6.1). Self-adaptive step sizes would be a cheaper middle ground.
-- **The parameters are a compromise.** They were set for the climber's deceptive landscape. §4 shows they cost a lot on smooth landscapes. No single setting wins everywhere, consistent with the No Free Lunch theorem (Wolpert and Macready, 1997).
+- **The parameters are a compromise.** They were set for the climber's deceptive landscape. §4 shows they cost a lot on smooth landscapes. No single setting wins everywhere, consistent with the No Free Lunch theorem [11].
 
 ---
 
 ## 8. The dyno wall (the target problem)
 
-> **Status: GA results pending.** Random search is complete (30/30 seeds). Still running or to be run:
-> GA (seeds 0–29), random search (seeds 0–29) and hill climber (seeds 0–29), each with **1000 climbs** per run.
-> The table, convergence curves and Wilcoxon tests below will be filled in from `uv run python -m benchmarks.run_climber --summary`.
-
 **Setup.** Each evaluation is one simulated climb of up to 420 s, ending early if the climber falls or stalls (pymunk physics, 60 Hz control). Fitness counts verified checkpoints, jumps caught and +2 for pressing FINISH, plus partial-progress, quality, speed and shaping terms that together stay below 1, so one more checkpoint always wins (see the design document). A run counts as a **success** if its best climber presses FINISH. Each evaluation takes 1 to 5 seconds of CPU, so the sensitivity analysis (§4) was done on BBOB, which is about 10⁴ times cheaper per evaluation. A climber sweep was not possible in the time available.
 
-**Table 5. Best fitness after 1000 climbs, 30 runs (higher is better).** *(to be completed)*
+**Table 5. Best fitness after 1000 climbs, 30 runs (seeds 0–29), higher is better.** Both algorithms use the settings in §2 and start each seed from the same first 30 genomes. No seeding, restarts or archive.
 
-| Algorithm | Best | Worst | Mean | Median | Std | FINISH rate | p vs GA |
-|---|---|---|---|---|---|---|---|
-| GA | | | | | | | |
-| Random search | 11.40 | 7.24 | 7.57 | 7.29 | 0.89 | 0/30 | |
-| Hill climber | | | | | | | |
+| Algorithm | Best | Worst | Mean | Median | Std | FINISH rate | p vs GA | Â₁₂ (GA vs this) |
+|---|---|---|---|---|---|---|---|---|
+| **GA** | **11.97** | **7.28** | **10.06** | **11.36** | 1.80 | 0/30 | | |
+| Random search | 11.40 | 7.24 | 7.57 | 7.29 | 0.89 | 0/30 | 2.1e-8 | 0.92 |
 
-*(Convergence figure: `benchmarks/dyno_wall/convergence.png`.)*
+*p: two-sided Wilcoxon rank-sum test. Â₁₂: Vargha–Delaney effect size [12], the probability that a random GA run beats a random random-search run (0.5 = no difference; above 0.71 is a large effect). The hill climber was not run on the wall in the time available.*
 
-**Context from development.** The best climber found during development (seed 24, 771 evaluations) scores 18.58 and presses FINISH. Replaying its stored genome reproduces that score exactly.
+![Convergence on the dyno wall](figures/dyno_wall_convergence.png)
+
+**Figure 3.** Best fitness so far against climbs used, median and interquartile range over 30 runs.
+
+**The GA clearly beats random search on the target problem** (p = 2.1×10⁻⁸, Â₁₂ = 0.92). The two are level for the first 30 climbs, since they start from the same genomes, and random search then flattens out at about 7.3 within 100 climbs. The GA's median keeps climbing in steps, each one a new milestone reached, and it is still rising at 1000 climbs.
+
+**The scores fall into three groups, one per milestone** (8 = straight section finished, 10 = first jump held; see the design document):
+
+| Furthest milestone reached | GA | Random search |
+|---|---|---|
+| Stuck in the straight section (≈ 7.3) | 4 / 30 | 27 / 30 |
+| Straight section done, first jump missed (8.3–9.4) | 9 / 30 | 2 / 30 |
+| First jump held (10.5–12.0) | **17 / 30** | 1 / 30 |
+| Second jump or FINISH | 0 / 30 | 0 / 30 |
+
+Random search reaches the first jump once in 30 runs. The GA does so in more than half its runs, which shows selection building on stepping stones that blind sampling almost never finds. The wide interquartile band in Figure 3 comes from this split: the median run sits in the top group, the lower quartile in the middle group.
+
+**No run presses FINISH within 1000 climbs.** The second jump (≈ 13) was not reached by either algorithm, so this benchmark shows the GA making real progress on the wall, but not solving it from scratch on this budget.
+
+**Context from development.** The best climber found during development (seed 24, 771 evaluations) scores 18.58 and presses FINISH. Replaying its stored genome reproduces that score exactly. That run is not comparable with Table 5: its first generation was seeded with the champion of an earlier training run (`seed_from` in `results/climbers/best_climber.json`), so it continued a chain of runs. The benchmark measures one plain GA run from random genomes. The gap between 11.97 and 18.58 is what that chain of seeded runs added.
 
 ---
 
@@ -294,14 +308,15 @@ Seeds 0–29 are used throughout. Every run is deterministic for a given seed an
 
 ## References
 
-- Auger, A. and Ros, R. (2009). Benchmarking the pure random search on the BBOB-2009 testbed. *GECCO 2009 Companion, Black-Box Optimization Benchmarking workshop*. ACM.
-- Deb, K. and Agrawal, R. B. (1995). Simulated binary crossover for continuous search space. *Complex Systems*, 9(2), 115–148.
-- Derrac, J., García, S., Molina, D. and Herrera, F. (2011). A practical tutorial on the use of nonparametric statistical tests as a methodology for comparing evolutionary and swarm intelligence algorithms. *Swarm and Evolutionary Computation*, 1(1), 3–18.
-- Eshelman, L. J. and Schaffer, J. D. (1993). Real-coded genetic algorithms and interval-schemata. In *Foundations of Genetic Algorithms 2*, 187–202. Morgan Kaufmann.
-- Hansen, N. (2009). Benchmarking a BI-population CMA-ES on the BBOB-2009 function testbed. *GECCO 2009 Companion, BBOB workshop*. ACM.
-- Hansen, N., Auger, A., Ros, R., Mersmann, O., Tušar, T. and Brockhoff, D. (2021). COCO: a platform for comparing continuous optimizers in a black-box setting. *Optimization Methods and Software*, 36(1), 114–144.
-- Hansen, N., Finck, S., Ros, R. and Auger, A. (2009). *Real-parameter black-box optimization benchmarking 2009: noiseless functions definitions*. INRIA Research Report RR-6829.
-- Liang, J. J., Qu, B. Y. and Suganthan, P. N. (2013). *Problem definitions and evaluation criteria for the CEC 2014 special session and competition on single objective real-parameter numerical optimization*. Technical report, Zhengzhou University and Nanyang Technological University.
-- Mouret, J.-B. and Clune, J. (2015). Illuminating search spaces by mapping elites. *arXiv:1504.04909*.
-- Nicolau, M. (2009). Application of a simple binary genetic algorithm to a noiseless testbed benchmark. *GECCO 2009 Companion, BBOB workshop*. ACM.
-- Wolpert, D. H. and Macready, W. G. (1997). No free lunch theorems for optimization. *IEEE Transactions on Evolutionary Computation*, 1(1), 67–82.
+[1] N. Hansen, S. Finck, R. Ros, and A. Auger, "Real-parameter black-box optimization benchmarking 2009: Noiseless functions definitions," INRIA, Res. Rep. RR-6829, 2009.  
+[2] N. Hansen, A. Auger, R. Ros, O. Mersmann, T. Tušar, and D. Brockhoff, "COCO: A platform for comparing continuous optimizers in a black-box setting," *Optimization Methods and Software*, vol. 36, no. 1, pp. 114–144, 2021.  
+[3] J. J. Liang, B. Y. Qu, and P. N. Suganthan, "Problem definitions and evaluation criteria for the CEC 2014 special session and competition on single objective real-parameter numerical optimization," Zhengzhou Univ. and Nanyang Technological Univ., Tech. Rep., 2013.  
+[4] J. Derrac, S. García, D. Molina, and F. Herrera, "A practical tutorial on the use of nonparametric statistical tests as a methodology for comparing evolutionary and swarm intelligence algorithms," *Swarm and Evolutionary Computation*, vol. 1, no. 1, pp. 3–18, 2011.  
+[5] A. Auger and R. Ros, "Benchmarking the pure random search on the BBOB-2009 testbed," in *Proc. GECCO 2009 Companion, Black-Box Optimization Benchmarking Workshop*. ACM, 2009.  
+[6] J.-B. Mouret and J. Clune, "Illuminating search spaces by mapping elites," arXiv:1504.04909, 2015.  
+[7] M. Nicolau, "Application of a simple binary genetic algorithm to a noiseless testbed benchmark," in *Proc. GECCO 2009 Companion, BBOB Workshop*. ACM, 2009.  
+[8] N. Hansen, "Benchmarking a BI-population CMA-ES on the BBOB-2009 function testbed," in *Proc. GECCO 2009 Companion, BBOB Workshop*. ACM, 2009.  
+[9] L. J. Eshelman and J. D. Schaffer, "Real-coded genetic algorithms and interval-schemata," in *Foundations of Genetic Algorithms 2*. San Mateo, CA, USA: Morgan Kaufmann, 1993, pp. 187–202.  
+[10] K. Deb and R. B. Agrawal, "Simulated binary crossover for continuous search space," *Complex Systems*, vol. 9, no. 2, pp. 115–148, 1995.  
+[11] D. H. Wolpert and W. G. Macready, "No free lunch theorems for optimization," *IEEE Transactions on Evolutionary Computation*, vol. 1, no. 1, pp. 67–82, 1997.  
+[12] A. Vargha and H. D. Delaney, "A critique and improvement of the CL common language effect size statistics of McGraw and Wong," *Journal of Educational and Behavioral Statistics*, vol. 25, no. 2, pp. 101–132, 2000.  
