@@ -4,11 +4,10 @@ __pycache__/
 results/
 .planning/
 
-# BBOB: keep COCO-format data only for the configurations compared with the published archive
-rock_climber/benchmarks/bbob/exdata/*
-!rock_climber/benchmarks/bbob/exdata/ga/
-!rock_climber/benchmarks/bbob/exdata/random/
+# BBOB: COCO-format data and cocopp output are regenerated locally (see README)
+rock_climber/benchmarks/bbob/exdata/
 rock_climber/benchmarks/bbob/ppdata/
 
 # benchmark run logs
 rock_climber/*.log
+.claude-flow/
