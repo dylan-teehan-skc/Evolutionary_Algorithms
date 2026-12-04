@@ -13,7 +13,7 @@ The GA maximises -f(x), with genes in [0, 1] mapped linearly onto BBOB's box [-5
     uv run python -m benchmarks.run_bbob --summary                                   # stats, Wilcoxon, convergence curves
     uv run python -m cocopp benchmarks/bbob/exdata/ga benchmarks/bbob/exdata/random   # COCO's own plots
 
-Results: benchmarks/bbob/<name>/f<f>_d<d>.json (our stats) and benchmarks/bbob/exdata/<name>/ (COCO format, for
+Results: benchmarks/bbob/<name>/f<f>_d<d>.json (our stats) and benchmarks/bbob/exdata/<name>/ (COCO format, not in git, for
 cocopp and comparison with the published BBOB data archive).
 """
 import argparse

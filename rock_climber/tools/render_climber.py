@@ -10,7 +10,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from src.scoring.fitness import score  # noqa: E402
+from src.ga.fitness import score  # noqa: E402
 from src.sim.episode import run_episode  # noqa: E402
 from src.video.render import write_progression  # noqa: E402
 from src.walls.routes import load  # noqa: E402

@@ -1,6 +1,6 @@
 """Physics check of each jump: can this body catch it, and which jump settings work?
 
-    uv run python -m tools.jump_probe [climber.json]      (default: results/climbers/final_climber.json)
+    uv run python -m tools.jump_probe [climber.json]      (default: results/climbers/best_climber.json)
 
 Replays the saved climber on the dyno wall to find the stance it launches each jump from, then retries every jump
 from that stance with only that jump allowed, over a grid of the three jump genes. Prints, per jump, how many
@@ -87,7 +87,7 @@ def with_jump_genes(genome, crouch, leg_speed, release_delay):
 
 
 def main():
-    climber_path = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "results" / "climbers" / "final_climber.json"
+    climber_path = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "results" / "climbers" / "best_climber.json"
     genome = json.loads(climber_path.read_text())["best_genome"]
     for target, stance in launch_stances(genome).items():
         hold = WALL.holds[target]

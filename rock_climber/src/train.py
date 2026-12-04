@@ -1,9 +1,9 @@
 """Train climbers on the dyno wall: evolve genomes, save the best, and render a video of the improvements.
 
-    uv run python main.py --evals 5000               fixed evaluation budget
-    uv run python main.py --forever                  run until a file named STOP appears in the output folder
-    uv run python main.py --seed-from a.json b.json  saved climbers join generation 0
-    uv run python main.py --qd                       MAP-Elites: half the parents come from the best climber per cell
+    uv run python -m src.train --evals 5000               fixed evaluation budget
+    uv run python -m src.train --forever                  run until a file named STOP appears in the output folder
+    uv run python -m src.train --seed-from a.json b.json  saved climbers join generation 0
+    uv run python -m src.train --qd                       MAP-Elites: half the parents come from the best climber per cell
 """
 import argparse
 import json
@@ -106,3 +106,7 @@ def main(argv=None):
     save_run(video_path.with_suffix(".json"), result, config, route, options)
     if not options.no_video:
         render_clips(video_path, result, config, route)
+
+
+if __name__ == "__main__":
+    main()

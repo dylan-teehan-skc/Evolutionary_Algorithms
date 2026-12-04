@@ -4,7 +4,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 ALLOWED = {"pymunk": ("src/sim/",), "pygame": ("src/video/",), "imageio_ffmpeg": ("src/video/",)}
-PURE = ("src/ga/", "src/controller/", "src/body/", "src/walls/", "src/scoring/")  # the functional core
+PURE = ("src/ga/", "src/controller/", "src/body/", "src/walls/")  # the functional core
 CORE_FORBIDDEN = {"pymunk", "pygame", "imageio_ffmpeg", "yaml"}  # the pure core never touches I/O
 
 

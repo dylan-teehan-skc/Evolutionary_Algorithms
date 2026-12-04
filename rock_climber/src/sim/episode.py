@@ -10,7 +10,7 @@ from src.controller.control import HANG_BELOW_HOLD_M, control, make_world, start
 from src.controller.genome import decode
 from src.controller.interface import JumpProgress
 from src.controller.jump import final_jump_style
-from src.scoring.fitness import checkpoint_step, finish_grip, score, supported
+from src.ga.fitness import checkpoint_step, finish_grip, score, supported
 from src.sim.climber import Climber
 
 STALL_GAIN_M = 0.02

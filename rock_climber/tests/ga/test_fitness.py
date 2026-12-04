@@ -1,6 +1,6 @@
 import unittest
 
-from src.scoring.fitness import climb_quality, finish_grip, partial_progress, score, verified_checkpoint_times
+from src.ga.fitness import climb_quality, finish_grip, partial_progress, score, verified_checkpoint_times
 
 CHECKPOINTS = [(0.0, 1.5, 0.25), (0.0, 2.0, 0.25)]
 CONFIG = {"checkpoint_hold_seconds": 0.25, "checkpoint_max_speed_m_per_s": 0.3, "work_for_no_credit_j": 400.0, "breaks_for_no_credit": 3}
