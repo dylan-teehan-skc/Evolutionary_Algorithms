@@ -2,7 +2,7 @@
 import math
 
 from src.body.limbs import limb_points, limb_root
-from src.numeric import clamp
+from src.numeric import limit_to_range
 
 DAMPING_M2 = 0.02  # damped least squares, used only near a straight limb
 SINGULAR_M2 = 0.02
@@ -15,7 +15,7 @@ def servo(target, angle, speed, stiffness, smoothing, max_rate):
 
     The motors are velocity sources, so `speed` is last tick's command and the textbook PD form oscillates for
     smoothing >= 1; blending in the current speed instead is stable for any smoothing >= 0."""
-    return clamp((stiffness * (target - angle) + smoothing * speed) / (1 + smoothing), -max_rate, max_rate)
+    return limit_to_range((stiffness * (target - angle) + smoothing * speed) / (1 + smoothing), -max_rate, max_rate)
 
 
 def twist_toward(pose, setpoint, gain, max_speed, max_turn):
@@ -23,7 +23,7 @@ def twist_toward(pose, setpoint, gain, max_speed, max_turn):
     dx, dy = setpoint[0] - pose[0], setpoint[1] - pose[1]
     speed = gain * math.hypot(dx, dy)
     scale = min(speed, max_speed) / speed if speed > 0 else 0.0
-    turn = clamp(gain * (setpoint[2] - pose[2]), -max_turn, max_turn)
+    turn = limit_to_range(gain * (setpoint[2] - pose[2]), -max_turn, max_turn)
     return gain * dx * scale, gain * dy * scale, turn
 
 

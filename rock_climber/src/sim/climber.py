@@ -11,7 +11,7 @@ from src.body.contacts import LEDGE_RADIUS, at_force_cap, can_grip, foot_pushes,
 from src.body.limbs import is_hand, limb_points, limb_root, limb_specs
 from src.body.pose_search import angles_for, contact_targets, start_pose
 from src.controller.interface import Observation
-from src.numeric import clamp
+from src.numeric import limit_to_range
 
 FOOT, LEDGE = 1, 2
 FOOT_FILTER = pymunk.ShapeFilter(categories=0b01, mask=0b10)  # feet touch ledges only, never each other
@@ -168,7 +168,7 @@ class Climber:
         """One control tick: motors at `joint_rates` (positive raises the joint angle); `slack` limbs get weak motors."""
         body, dt = self.config["body"], self.substep_seconds
         for joint, (motor, rate) in enumerate(zip(self.motors, joint_rates)):
-            motor.rate = -clamp(rate, -body["motor_max_speed_rad_per_s"], body["motor_max_speed_rad_per_s"])
+            motor.rate = -limit_to_range(rate, -body["motor_max_speed_rad_per_s"], body["motor_max_speed_rad_per_s"])
             full = body["arm_motor_torque_nm" if joint < 4 else "leg_motor_torque_nm"]
             motor.max_force = body["slack_motor_torque_nm"] if joint // 2 in slack else full
         self.foot_force = [0.0] * 4

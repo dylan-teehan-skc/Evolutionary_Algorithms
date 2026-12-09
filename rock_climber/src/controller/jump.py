@@ -7,7 +7,7 @@ from dataclasses import replace
 
 from src.body.limbs import is_hand, limb_root, partner
 from src.body.pose_search import nearest_feasible_pose
-from src.numeric import clamp
+from src.numeric import limit_to_range
 
 PEAK_RISE_M = 0.45  # only for choosing what to try: physics decides how high the body really gets
 DRIVE_RISE_M = 0.6  # past the peak, so the body still carries momentum at the catch
@@ -26,7 +26,7 @@ def can_launch(hand, supports):
 def launch_and_peak(specs, held, pose, hand, target):
     """(launch pose, highest torso pose) of a jump bringing `target` within the hand's reach, else None."""
     x, y, angle = pose
-    shift = clamp(target[0] - x, -LAUNCH_SHIFT_M, LAUNCH_SHIFT_M)
+    shift = limit_to_range(target[0] - x, -LAUNCH_SHIFT_M, LAUNCH_SHIFT_M)
     launch = nearest_feasible_pose(specs, held, (x + shift, y + LAUNCH_SEARCH_HEIGHT_M, angle), radius=LAUNCH_SEARCH_HEIGHT_M, step=0.05)
     if launch is None:
         return None
@@ -54,7 +54,9 @@ def drive_speed(style):
 
 def final_jump_style(style):
     """The style with the final jump's evolved offsets added to the three jump genes."""
-    return replace(style, jump_crouch_m=clamp(style.jump_crouch_m + style.final_jump_crouch_offset_m, 0.0, 0.15),
-                   jump_leg_speed=clamp(style.jump_leg_speed + style.final_jump_leg_speed_offset, 0.3, 1.0),
-                   jump_release_delay_seconds=clamp(style.jump_release_delay_seconds
-                                                    + style.final_jump_release_offset_seconds, 0.0, 0.3))
+    return replace(
+        style,
+        jump_crouch_m=limit_to_range(style.jump_crouch_m + style.final_jump_crouch_offset_m, 0.0, 0.15),
+        jump_leg_speed=limit_to_range(style.jump_leg_speed + style.final_jump_leg_speed_offset, 0.3, 1.0),
+        jump_release_delay_seconds=limit_to_range(
+            style.jump_release_delay_seconds + style.final_jump_release_offset_seconds, 0.0, 0.3))

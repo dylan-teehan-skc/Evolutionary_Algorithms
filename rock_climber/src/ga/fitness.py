@@ -7,7 +7,7 @@ Partial progress, quality, speed and shaping together stay under 1, so one more 
 """
 import math
 
-from src.numeric import clamp
+from src.numeric import limit_to_range
 
 PARTIAL_CREDIT = 0.8
 QUALITY_CREDIT = 0.19
@@ -74,7 +74,7 @@ def partial_progress(trace, checkpoints, checkpoint_times, start):
     for frame in trace:
         if frame["t"] >= after and supported(frame):
             closest = min(closest, math.dist(frame["torso"], target))
-    return clamp((gap - closest) / gap, 0.0, 1.0) if gap > 0 else 0.0
+    return limit_to_range((gap - closest) / gap, 0.0, 1.0) if gap > 0 else 0.0
 
 
 def climb_quality(run, fitness_config, checkpoint_times):

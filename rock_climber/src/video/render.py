@@ -11,7 +11,7 @@ os.environ["SDL_VIDEODRIVER"] = "dummy"
 
 import imageio_ffmpeg
 import pygame
-from src.numeric import clamp
+from src.numeric import limit_to_range
 from src.body.limbs import is_hand
 
 pygame.font.init()
@@ -52,7 +52,7 @@ class Camera:
 
 
 def _shade(colour, factor):
-    return tuple(clamp(int(channel * factor), 0, 255) for channel in colour)
+    return tuple(limit_to_range(int(channel * factor), 0, 255) for channel in colour)
 
 
 def _blob(random_numbers, centre_x, centre_y, radius):

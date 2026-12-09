@@ -7,7 +7,7 @@ from src.body.contacts import contact_point, hand_point
 from src.body.limbs import is_hand, is_right, limb_root, partner, solve_joint_angles
 from src.body.pose_search import nearest_feasible_pose
 from src.controller import jump
-from src.numeric import clamp
+from src.numeric import limit_to_range
 
 REACH_SLACK_M = 0.35  # a hold this far beyond reach may still come in range by moving the torso
 REPOSITION_STEP_M = 0.15
@@ -68,7 +68,7 @@ def move_features(world, style, view, limb, hold_id, pose, supports):
     """The features a move is scored on; `supports` maps each staying limb to its hold."""
     holds, specs = world["route"].holds, world["specs"]
     before, after = math.dist(view.pose[:2], view.goal), math.dist(pose[:2], view.goal)
-    features = {"progress": clamp((before - after) / PROGRESS_SCALE_M, -1.0, 1.0)}
+    features = {"progress": limit_to_range((before - after) / PROGRESS_SCALE_M, -1.0, 1.0)}
     if limb is None:
         return dict(features, distance=0.0, capacity=0.0, support=0.0, future=0.0, revisit=0.0,
                     hold_size=0.0, crossing=0.0, extension=0.0)
@@ -83,7 +83,7 @@ def move_features(world, style, view, limb, hold_id, pose, supports):
                              for hand in (0, 1)))
     features["future"] = min(1.0, next_holds / 4)
     features["revisit"] = min(style.revisit_penalty_cap, view.visits.get((limb, hold_id), 0) / 2)
-    features["hold_size"] = clamp((hold.radius - 0.03) / 0.04, 0.0, 1.0)
+    features["hold_size"] = limit_to_range((hold.radius - 0.03) / 0.04, 0.0, 1.0)
     other_side = partner(limb)
     crosses = other_side in supports and (target[0] < view.anchors[other_side][0] if is_right(limb)
                                           else target[0] > view.anchors[other_side][0])

@@ -7,7 +7,7 @@ each relative to its parent segment.
 import math
 from dataclasses import dataclass
 
-from src.numeric import clamp
+from src.numeric import limit_to_range
 
 LIMB_NAMES = ("right_hand", "left_hand", "right_foot", "left_foot")
 JOINT_NAMES = ("right_shoulder", "right_elbow", "left_shoulder", "left_elbow",
@@ -115,7 +115,7 @@ def solve_joint_angles(pose, spec, target, prefer=None):
     l1, l2 = spec.upper_length, spec.lower_length
     if distance > spec.reach + 1e-12 or distance < abs(l1 - l2) + 1e-9:
         return None
-    cos_q2 = clamp((distance * distance - l1 * l1 - l2 * l2) / (2 * l1 * l2), -1.0, 1.0)
+    cos_q2 = limit_to_range((distance * distance - l1 * l1 - l2 * l2) / (2 * l1 * l2), -1.0, 1.0)
     found = []
     for q2 in (math.acos(cos_q2), -math.acos(cos_q2)):
         a1 = math.atan2(to_y, to_x) - math.atan2(l2 * math.sin(q2), l1 + l2 * math.cos(q2))
