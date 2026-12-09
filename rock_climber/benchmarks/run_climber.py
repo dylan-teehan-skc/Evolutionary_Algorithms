@@ -32,7 +32,7 @@ def run_seed(algo, evals, out_dir, seed):
         return f"{algo} seed {seed}: already done"
     config = yaml.safe_load((PROJECT / "config.yaml").read_text())
     route = load(ROUTE_PATH)
-    settings = dict(config["ga"], max_evaluations=evals, patience=None)  # always spend the whole budget
+    settings = dict(config["ga"], max_evaluations=evals, max_generations_without_gain=None)  # always spend the whole budget
     result = run(partial(evaluate, config, route), len(GENES), settings, seed, search=SEARCHES[algo])
     finished = run_episode(config, route, result["best_genome"])["finish"]["top_time"] is not None
     record = {"algo": algo, "seed": seed, "route": route.name, "settings": settings,

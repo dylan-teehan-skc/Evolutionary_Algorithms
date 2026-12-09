@@ -4,7 +4,7 @@ The operators live in their own modules (initialisation, selection, crossover, m
 
 Every run uses one seeded random.Random, so the same seed and settings always give the same run.
 `settings` holds population_size, elites, tournament_size, mutation_prob, mutation_sigma, max_evaluations
-and optionally patience (stop after that many generations without a new best).
+and optionally max_generations_without_gain (stop after that many generations without a new best).
 """
 import random
 
@@ -55,7 +55,7 @@ def run_result(history, evaluations):
 
 def evolve(evaluate, gene_count, settings, seed, mapper=map, seeds=(), on_generation=None, stop=None,
            archive_share=None):
-    """Run the GA until the budget is spent, `patience` runs out, or stop() returns True.
+    """Run the GA until the budget is spent, `max_generations_without_gain` is reached, or stop() returns True.
 
     mapper(evaluate, genomes) scores one batch (a process pool's map runs it in parallel). Seed genomes replace the
     first random genomes of generation 0. With archive_share, evaluate returns (score, cell) and that share of
@@ -82,9 +82,9 @@ def evolve(evaluate, gene_count, settings, seed, mapper=map, seeds=(), on_genera
             on_generation(history[-1])
 
     record()
-    patience, generations_without_gain = settings.get("patience"), 0
-    while (len(cache) < settings["max_evaluations"] and not (patience and generations_without_gain >= patience)
-           and not (stop and stop())):
+    max_generations_without_gain, generations_without_gain = settings.get("max_generations_without_gain"), 0
+    stalled = lambda: max_generations_without_gain and generations_without_gain >= max_generations_without_gain
+    while len(cache) < settings["max_evaluations"] and not stalled() and not (stop and stop()):
         elites, elite_scores, children = _next_generation(rng, population, scores, settings,
                                                           settings["max_evaluations"] - len(cache), pick_parent)
         population, scores = elites + children, elite_scores + cache.score(children)

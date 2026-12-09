@@ -56,7 +56,7 @@ def report(checkpoint_path, options, route, generation):
 def run_search(config, route, options, stop_file):
     ga_settings = dict(config["ga"], max_evaluations=math.inf if options.forever else options.evals)
     if options.forever:
-        ga_settings["patience"] = None
+        ga_settings["max_generations_without_gain"] = None
     seeds = [json.loads(Path(path).read_text())["best_genome"] for path in options.seed_from]
     checkpoint_path = options.output_dir / f"{route.name}_best_so_far.json"
     shared = dict(workers=options.workers, seeds=seeds, stop=stop_file.exists,

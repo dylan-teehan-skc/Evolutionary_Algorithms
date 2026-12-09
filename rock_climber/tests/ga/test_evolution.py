@@ -26,8 +26,8 @@ class Counter:
 
 
 class EarlyStopTest(unittest.TestCase):
-    def test_stops_after_patience_generations_without_improvement(self):
-        flat = dict(SETTINGS, max_evaluations=10_000, patience=5)
+    def test_stops_after_max_generations_without_gain(self):
+        flat = dict(SETTINGS, max_evaluations=10_000, max_generations_without_gain=5)
         result = evolve(lambda g: 1.0, 4, flat, seed=1)
         self.assertEqual(len(result["history"]), 1 + 5)  # generation 0, then 5 that never beat it
         self.assertLess(result["evaluations"], 10_000)
@@ -35,7 +35,7 @@ class EarlyStopTest(unittest.TestCase):
     def test_an_improvement_resets_the_count(self):
         steps = iter(range(10_000))
         rising_then_flat = lambda g: min(next(steps), 25)  # every new genome scores higher until 25
-        result = evolve(rising_then_flat, 4, dict(SETTINGS, max_evaluations=10_000, patience=3), seed=1)
+        result = evolve(rising_then_flat, 4, dict(SETTINGS, max_evaluations=10_000, max_generations_without_gain=3), seed=1)
         best = [h["best_score"] for h in result["history"]]
         self.assertEqual(best[-4:], [25] * 4)  # stopped 3 generations after the last improvement
         self.assertEqual(best.index(25), len(best) - 4)
@@ -47,7 +47,7 @@ class EarlyStopTest(unittest.TestCase):
         self.assertEqual(len(result["history"]), 3)
         self.assertEqual(result["best_score"], max(h["best_score"] for h in result["history"]))
 
-    def test_no_patience_setting_runs_the_whole_budget(self):
+    def test_no_max_generations_without_gain_runs_the_whole_budget(self):
         self.assertGreaterEqual(evolve(lambda g: 1.0, 4, SETTINGS, seed=1)["evaluations"], 50)
 
 
