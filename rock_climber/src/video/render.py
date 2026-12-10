@@ -115,7 +115,7 @@ class Wall:
         for hold in self.route.holds.values():
             if hold.kind == "button":
                 _draw_button(surface, camera, hold)
-            elif hold.kind == "foot":
+            elif hold.is_foot_only:
                 centre = camera.point((hold.x, hold.y))
                 chip = pygame.Rect(centre[0] - camera.length(0.04), centre[1] - camera.length(0.02),
                                    camera.length(0.08), camera.length(0.04))

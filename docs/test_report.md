@@ -176,12 +176,13 @@ Fig. 3 plots the best fitness so far against climbs used. Both start level; rand
 
 ## 9. Correctness tests
 
-53 unit tests run on every push in GitHub Actions (`.github/workflows/tests.yml`), in under a second.
+58 unit tests run on every push in GitHub Actions (`.github/workflows/tests.yml`), in under a second.
 
 | Test file | Tests | What they check |
 |---|---|---|
 | `tests/ga/test_evolution.py` | 18 | initialisation in [0, 1]; tournament returns the best contestant; blend children are convex combinations; mutation stays in [0, 1]; the budget is counted exactly; scored genomes are never re-evaluated; elites survive; max_generations_without_gain and stop requests end runs; the same seed gives the same run |
 | `tests/ga/test_fitness.py` | 21 | checkpoints need a held, supported window and count in order; FINISH needs a sustained grip; each jump caught is worth 1 and FINISH 2 more; a near miss is worth less than a catch; speed credit stays under 0.5 |
+| `tests/body/test_contacts.py` | 5 | a slow hand inside the hold patch grips, but not when too far, too fast, cooling down or on a foot chip; a fresh catch survives an overload that breaks an old grip; a hand pulled off its pin breaks; a ledge only supports a mostly upward push |
 | `tests/controller/test_genome.py` | 5 | genes map linearly onto their ranges; move weights are normalised; a wrong genome length is rejected |
 | `tests/benchmarks/test_random_search.py` | 4 | exact budget; best-so-far never drops; determinism; pool and single process give the same result |
 | `tests/benchmarks/test_hill_climber.py` | 4 | exact budget; never evaluates a copy of its parent; never gets worse; determinism |

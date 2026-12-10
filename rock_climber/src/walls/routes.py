@@ -17,6 +17,11 @@ class Hold:
     kind: str
     capacity: float
 
+    @property
+    def is_foot_only(self):
+        """True for a foot chip, which hands cannot grip."""
+        return self.kind == "foot"
+
 
 @dataclass(frozen=True, slots=True)
 class Route:

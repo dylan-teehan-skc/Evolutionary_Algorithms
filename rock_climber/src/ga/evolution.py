@@ -1,6 +1,7 @@
 """The GA loop: real-coded genomes in [0, 1]^n, generational with elitism, optional MAP-Elites archive.
 
-The operators live in their own modules (initialisation, selection, crossover, mutation, fitness).
+The operators live in their own modules (initialisation, selection, crossover, mutation); the fitness function is
+in src/ga/fitness.py and is passed in as `evaluate`.
 
 Every run uses one seeded random.Random, so the same seed and settings always give the same run.
 `settings` holds population_size, elites, tournament_size, mutation_prob, mutation_sigma, max_evaluations
@@ -9,10 +10,39 @@ and optionally max_generations_without_gain (stop after that many generations wi
 import random
 
 from src.ga.crossover import blend
-from src.ga.fitness import ScoreCache
 from src.ga.initialisation import initialise
 from src.ga.mutation import mutate
 from src.ga.selection import tournament
+
+
+def insert(archive, genome, score, cell):
+    """MAP-Elites archive {cell: (score, genome)}: keep the genome if its cell is new or it beats the cell's best."""
+    if cell in archive and archive[cell][0] >= score:
+        return False
+    archive[cell] = (score, list(genome))
+    return True
+
+
+class ScoreCache:
+    """Scores genomes in batches; a genome scored before is not evaluated again and costs no budget.
+
+    With an archive, `evaluate` returns (score, cell) and every scored genome is offered to the archive."""
+
+    def __init__(self, evaluate, mapper, archive=None):
+        self.evaluate, self.mapper, self.archive, self.scores = evaluate, mapper, archive, {}
+
+    def __len__(self):
+        return len(self.scores)
+
+    def score(self, genomes):
+        new = list(dict.fromkeys(tuple(genome) for genome in genomes if tuple(genome) not in self.scores))
+        for key, result in zip(new, self.mapper(self.evaluate, [list(genome) for genome in new])):
+            if self.archive is None:
+                self.scores[key] = result
+            else:
+                self.scores[key] = result[0]
+                insert(self.archive, key, result[0], result[1])
+        return [self.scores[tuple(genome)] for genome in genomes]
 
 
 def diversity(population):

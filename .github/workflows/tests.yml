@@ -17,3 +17,24 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --locked
       - run: uv run --locked python -m unittest -v
+
+  sonar:
+    # fork PRs get no secrets, so only scan pushes and PRs from this repo
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    env:
+      SDL_VIDEODRIVER: dummy
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Sonar needs full history for blame and new-code detection
+      - uses: astral-sh/setup-uv@v6
+      - name: Tests with coverage
+        working-directory: rock_climber
+        run: |
+          uv sync --locked
+          uv run --locked --with coverage coverage run -m unittest
+          uv run --locked --with coverage coverage xml -o coverage.xml
+      - uses: SonarSource/sonarqube-scan-action@v5
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

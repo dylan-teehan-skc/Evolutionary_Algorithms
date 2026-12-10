@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 import pymunk
 
-from src.body.contacts import LEDGE_RADIUS, at_force_cap, can_grip, foot_pushes, foot_slipped, hand_breaks
+from src.body.contacts import LEDGE_RADIUS, ContactRules, at_force_cap, can_grip, foot_pushes, foot_slipped, hand_breaks
 from src.body.limbs import is_hand, limb_points, limb_root, limb_specs
 from src.body.pose_search import angles_for, contact_targets, start_pose
 from src.controller.interface import Observation
@@ -35,7 +35,7 @@ class Climber:
     def __init__(self, config, route):
         self.config, self.route = config, route
         body = config["body"]
-        self.contact_config = config["contacts"]
+        self.contact_rules = ContactRules(**config["contacts"])
         self.substep_seconds = body["control_tick_seconds"] / body["physics_steps_per_tick"]
         self.specs = limb_specs(body)
         pose = start_pose(self.specs, route, body["foot_radius_m"])
@@ -82,7 +82,7 @@ class Climber:
             space.add(pymunk.RotaryLimitJoint(self.torso, lower, *spec.tip_limits))
             if not arm:
                 foot = pymunk.Circle(lower, body["foot_radius_m"], (0, -self.half_length[lower]))
-                foot.collision_type, foot.filter, foot.friction = FOOT, FOOT_FILTER, self.contact_config["foot_friction"]
+                foot.collision_type, foot.filter, foot.friction = FOOT, FOOT_FILTER, self.contact_rules.foot_friction
                 space.add(foot)
                 self.foot_of_shape[foot] = limb
 
@@ -121,7 +121,7 @@ class Climber:
         if self.pins[hand] is not None:
             return False
         hold = self.route.holds[hold_id]
-        if not can_grip(self.tip(hand), self.tip_speed(hand), hold, self.contact_config, self.t < self.cool_until[hand]):
+        if not can_grip(self.tip(hand), self.tip_speed(hand), hold, self.contact_rules, self.t < self.cool_until[hand]):
             return False
         self._pin(hand, hold_id)
         self.events.append((self.t, hand, "grip", hold_id))
@@ -144,7 +144,7 @@ class Climber:
     def _pre_solve(self, arbiter, space, data):
         foot, ledge = arbiter.shapes
         limb, hold_id = self.foot_of_shape[foot], self.hold_of_ledge[ledge]
-        arbiter.process_collision = self.foot_hold[limb] == hold_id and foot_pushes(-arbiter.normal.y, self.contact_config)
+        arbiter.process_collision = self.foot_hold[limb] == hold_id and foot_pushes(-arbiter.normal.y, self.contact_rules.foot_min_upward_push)
 
     def _post_solve(self, arbiter, space, data):
         limb = self.foot_of_shape[arbiter.shapes[0]]
@@ -183,11 +183,12 @@ class Climber:
                 force = pin.joint.impulse / dt
                 self.hand_force[hand] = max(self.hand_force[hand], force)
                 pin.saturated_substeps = pin.saturated_substeps + 1 if at_force_cap(force, pin.joint.max_force) else 0
-                fresh = self.t - pin.gripped_at < self.contact_config["catch_window_seconds"]
-                if hand_breaks(pin.saturated_substeps, math.dist(self.tip(hand), pin.point), self.contact_config, fresh):
+                is_fresh_catch = self.t - pin.gripped_at < self.contact_rules.catch_window_seconds
+                if hand_breaks(pin.saturated_substeps, math.dist(self.tip(hand), pin.point), self.contact_rules,
+                               is_fresh_catch):
                     self.space.remove(pin.joint)
                     self.pins[hand] = None
-                    self.cool_until[hand] = self.t + self.contact_config["regrip_delay_seconds"]
+                    self.cool_until[hand] = self.t + self.contact_rules.regrip_delay_seconds
                     self.events.append((self.t, hand, "break", pin.hold_id))
         for foot in (2, 3):
             hold_id = self.foot_hold[foot]

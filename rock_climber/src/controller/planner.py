@@ -150,7 +150,7 @@ def hold_moves(world, style, view, solve):
         support_points = {other: view.anchors[other] for other in supports}
         root = limb_root(view.pose, specs[limb])
         for hold_id in sorted(holds):
-            if hold_id in occupied or is_blocked(view, limb, hold_id) or (is_hand(limb) and holds[hold_id].kind == "foot"):
+            if hold_id in occupied or is_blocked(view, limb, hold_id) or (is_hand(limb) and holds[hold_id].is_foot_only):
                 continue
             target = limb_target(world, limb, hold_id)
             if math.dist(root, target) > specs[limb].reach + REACH_SLACK_M:
@@ -179,7 +179,7 @@ def jump_moves(world, style, view, offered):
             if hand not in attached and hold_id != view.armed_jump:
                 continue
             if (hold_id in occupied or (hand, hold_id) in offered or is_blocked(view, hand, hold_id)
-                    or holds[hold_id].kind == "foot"):
+                    or holds[hold_id].is_foot_only):
                 continue
             target = hand_point(holds[hold_id])
             if target[1] <= hand_at[1]:

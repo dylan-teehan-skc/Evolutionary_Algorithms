@@ -43,7 +43,7 @@ The two coloured boxes are the two most important rules:
 - **`sim/climber.py` (amber) is the only file that calls Pymunk.** The controller returns a command and never drives a motor itself, so `controller/` and `body/` can be unit tested without running the physics.
 - **`ga/evolution.py` (red) is the only code that draws random numbers.** Everything else is a function of the genome.
 
-This diagram also showed a gap. The GA needs to score climbers, but if `ga/` imported climbing code it could no longer run on the BBOB benchmarks. Instead, `train.py` hands the GA an `evaluate(genome)` function, so the GA only asks "what is this genome's score?", not how it is worked out. This is why the same, unchanged GA runs both the climber and the benchmarks in the test report. Drawing it also showed that `ga/fitness.py` does two jobs, the climbing fitness function and the score cache, and is the one arrow from climbing code into `ga/`.
+This diagram also showed a gap. The GA needs to score climbers, but if `ga/` imported climbing code it could no longer run on the BBOB benchmarks. Instead, `train.py` hands the GA an `evaluate(genome)` function, so the GA only asks "what is this genome's score?", not how it is worked out. This is why the same, unchanged GA runs both the climber and the benchmarks in the test report. The score cache lives in `ga/evolution.py` next to the loop that uses it, and `ga/fitness.py` holds only the climbing fitness function, so the GA loop never imports `fitness.py`.
 
 
 ## 3. One training run, end to end
@@ -53,7 +53,7 @@ This diagram also showed a gap. The GA needs to score climbers, but if `ga/` imp
 This is a sequence diagram: each column is a file or library, and time goes from top to bottom. Solid arrows are calls, dashed arrows are replies.
 
 1. `train.py` calls `runner.py`, which starts a pool of 8 workers and calls `evolution.py`.
-2. Each generation, `evolution.py` asks `fitness.py` for the score of every genome. The cache answers repeats and elites without simulating them.
+2. Each generation, `evolution.py` scores every genome through its score cache, which answers repeats and elites without simulating them.
 3. Every new genome goes to `episode.py`, which runs the climb. Every 1/60 s it asks `control.py` what to do and passes the command to `climber.py`, which runs 8 Pymunk substeps.
 4. The climb ends at the top, on a fall or stall, or after 420 s, and `fitness.py` turns the trace into one score.
 5. Before rendering the video, `train.py` replays each saved genome and stops with an error if its score differs.
@@ -92,7 +92,7 @@ RAD-AI's concern is where a system stops being repeatable [4]. The climber has o
 2. **Only the `rng` from `evolve()` draws random numbers.** Anything else breaks replay.
 3. **A genome always gets the same score.** Scoring never depends on time, threads or rendering.
 4. **Settings live in `config.yaml`**, not as constants in code.
-5. **Run `uv run python -m unittest` before every commit.** All 53 tests run in under a second.
+5. **Run `uv run python -m unittest` before every commit.** All 58 tests run in under a second.
 
 
 ## References

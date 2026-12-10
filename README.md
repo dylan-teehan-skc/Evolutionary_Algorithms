@@ -93,8 +93,8 @@ rock_climber/
 │   │   ├── selection.py         tournament selection
 │   │   ├── crossover.py         blend crossover
 │   │   ├── mutation.py          Gaussian mutation
-│   │   ├── evolution.py         the generation loop, elites, MAP-Elites archive
-│   │   ├── fitness.py           scores one climb; caches scores
+│   │   ├── evolution.py         the generation loop, elites, score cache, MAP-Elites 
+│   │   ├── fitness.py           scores one climb
 │   │   └── runner.py            runs a search on one process or a worker pool
 │   ├── controller/          decides every move (no physics)
 │   │   ├── genome.py            the 36 genes and their ranges

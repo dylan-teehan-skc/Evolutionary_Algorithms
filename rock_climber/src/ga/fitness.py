@@ -1,4 +1,4 @@
-"""Fitness of one climb on the dyno wall, and how the GA caches and archives scores.
+"""Fitness of one climb on the dyno wall.
 
 score = verified checkpoints + jumps caught + 2 for pressing FINISH
         + 0.8 x partial progress to the next checkpoint + 0.19 x quality + up to 0.5 speed credit
@@ -117,33 +117,3 @@ def score(run, checkpoints, fitness_config):
     return (len(checkpoint_times) + PARTIAL_CREDIT * progress
             + QUALITY_CREDIT * climb_quality(run, fitness_config, checkpoint_times) + jump_bonus(run["finish"])
             + speed_credit(run, checkpoints, checkpoint_times))
-
-
-def insert(archive, genome, score, cell):
-    """MAP-Elites archive {cell: (score, genome)}: keep the genome if its cell is new or it beats the cell's best."""
-    if cell in archive and archive[cell][0] >= score:
-        return False
-    archive[cell] = (score, list(genome))
-    return True
-
-
-class ScoreCache:
-    """Scores genomes in batches; a genome scored before is not evaluated again and costs no budget.
-
-    With an archive, `evaluate` returns (score, cell) and every scored genome is offered to the archive."""
-
-    def __init__(self, evaluate, mapper, archive=None):
-        self.evaluate, self.mapper, self.archive, self.scores = evaluate, mapper, archive, {}
-
-    def __len__(self):
-        return len(self.scores)
-
-    def score(self, genomes):
-        new = list(dict.fromkeys(tuple(genome) for genome in genomes if tuple(genome) not in self.scores))
-        for key, result in zip(new, self.mapper(self.evaluate, [list(genome) for genome in new])):
-            if self.archive is None:
-                self.scores[key] = result
-            else:
-                self.scores[key] = result[0]
-                insert(self.archive, key, result[0], result[1])
-        return [self.scores[tuple(genome)] for genome in genomes]

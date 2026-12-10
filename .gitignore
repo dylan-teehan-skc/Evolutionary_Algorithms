@@ -11,3 +11,7 @@ rock_climber/benchmarks/bbob/ppdata/
 # benchmark run logs
 rock_climber/*.log
 .claude-flow/
+
+# coverage (CI uploads it to SonarQube Cloud)
+.coverage
+coverage.xml
