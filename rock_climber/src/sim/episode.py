@@ -132,7 +132,7 @@ def run_episode(config, route, genes, on_frame=None):
     """Climb `route` with this genome; on_frame(climber, observation) is called every tick (for video)."""
     climber = Climber(config, route)
     world, style = make_world(config, route), decode(genes)
-    dt, fitness_config = config["body"]["control_tick_seconds"], config["fitness"]
+    dt, fitness_config = config["physics"]["control_tick_seconds"], config["fitness"]
     choose_style = cache(partial(style_for, style))
     observation = climber.observe()
     state, start_height = start(observation), observation.torso[1]

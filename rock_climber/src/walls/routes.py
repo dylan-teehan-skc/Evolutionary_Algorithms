@@ -5,7 +5,8 @@ routes/dyno_wall.json stores holds as compact [id, x, y, radius, kind] rows; `lo
 import json
 from dataclasses import dataclass
 
-HAND_CAPACITY_N = {"jug": 400.0, "crimp": 250.0, "sloper": 200.0, "pinch": 300.0, "foot": 150.0, "button": 400.0}
+# Old 8 kg values x 70/8.
+HAND_CAPACITY_N = {"jug": 3500.0, "crimp": 2187.5, "sloper": 1750.0, "pinch": 2625.0, "foot": 1312.5, "button": 3500.0}
 
 
 @dataclass(frozen=True, slots=True)

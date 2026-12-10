@@ -173,7 +173,7 @@ def write_progression(path, config, route, title, clips, replay):
     """One clip per chosen generation, each ending on its last frame held for one second with its jump status.
 
     `replay(genome, on_frame)` runs the episode and returns run_episode's result."""
-    video, dt = config["video"], config["body"]["control_tick_seconds"]
+    video, dt = config["video"], config["physics"]["control_tick_seconds"]
     wall = Wall(route, video)
     ticks_per_frame = max(1, round(video["speedup"] / (video["fps"] * dt)))
     writer = open_video(path, video)

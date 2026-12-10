@@ -47,8 +47,8 @@ class LimbSpec:
     reach: float
 
 
-def limb_specs(body):
-    """One LimbSpec per limb, built from the `body` section of config.yaml."""
+def limb_specs(body, joint_limits):
+    """One LimbSpec per limb, from the `body_proportions` and `joint_limits_rad` sections of config.yaml."""
     half_torso = body["torso"]["length_m"] / 2
     specs = []
     for limb, name in enumerate(LIMB_NAMES):
@@ -62,8 +62,8 @@ def limb_specs(body):
             upper_length=upper,
             lower_length=lower,
             rest_angle=math.pi / 2 if arm else -math.pi / 2,
-            joint_limits=(tuple(body["joint_limits_rad"][JOINT_NAMES[2 * limb]]), tuple(body["joint_limits_rad"][JOINT_NAMES[2 * limb + 1]])),
-            tip_limits=tuple(body["joint_limits_rad"][f"{name.split('_')[0]}_{'forearm' if arm else 'shin'}"]),
+            joint_limits=(tuple(joint_limits[JOINT_NAMES[2 * limb]]), tuple(joint_limits[JOINT_NAMES[2 * limb + 1]])),
+            tip_limits=tuple(joint_limits[f"{name.split('_')[0]}_{'forearm' if arm else 'shin'}"]),
             reach=body["reach_fraction"] * (upper + lower),
         ))
     return specs

@@ -34,18 +34,18 @@ class Climber:
 
     def __init__(self, config, route):
         self.config, self.route = config, route
-        body = config["body"]
+        physics, body, motors = config["physics"], config["body_proportions"], config["motors"]
         self.contact_rules = ContactRules(**config["contacts"])
-        self.substep_seconds = body["control_tick_seconds"] / body["physics_steps_per_tick"]
-        self.specs = limb_specs(body)
+        self.substep_seconds = physics["control_tick_seconds"] / physics["physics_steps_per_tick"]
+        self.specs = limb_specs(body, config["joint_limits_rad"])
         pose = start_pose(self.specs, route, body["foot_radius_m"])
         if pose is None:
             raise ValueError(f"route {route.name}: no torso pose reaches all four start holds")
         start_angles = angles_for(self.specs, contact_targets(route, dict(enumerate(route.start)), body["foot_radius_m"]), pose)
 
         space = pymunk.Space()
-        space.gravity = (0, body["gravity_m_per_s2"])
-        space.iterations = body["physics_solver_iterations"]
+        space.gravity = (0, physics["gravity_m_per_s2"])
+        space.iterations = physics["solver_iterations"]
         self.space, self.half_length = space, {}
 
         def segment(part, start, end, angle):
@@ -71,7 +71,7 @@ class Climber:
             lower = segment(body["forearm" if arm else "shin"], middle, tip, angle + q1 + q2)
             self.parts += [upper, lower]
             self.limbs.append((upper, lower, 1 if arm else -1))  # far end at local +y for arms, -y for legs
-            force = body["arm_motor_torque_nm" if arm else "leg_motor_torque_nm"]
+            force = motors["arm_torque_nm" if arm else "leg_torque_nm"]
             for joint, (parent, child, at) in enumerate(((self.torso, upper, root), (upper, lower, middle))):
                 low, high = spec.joint_limits[joint]
                 motor = pymunk.SimpleMotor(parent, child, 0.0)
@@ -166,14 +166,14 @@ class Climber:
 
     def step(self, joint_rates, slack=()):
         """One control tick: motors at `joint_rates` (positive raises the joint angle); `slack` limbs get weak motors."""
-        body, dt = self.config["body"], self.substep_seconds
+        motors, dt = self.config["motors"], self.substep_seconds
         for joint, (motor, rate) in enumerate(zip(self.motors, joint_rates)):
-            motor.rate = -limit_to_range(rate, -body["motor_max_speed_rad_per_s"], body["motor_max_speed_rad_per_s"])
-            full = body["arm_motor_torque_nm" if joint < 4 else "leg_motor_torque_nm"]
-            motor.max_force = body["slack_motor_torque_nm"] if joint // 2 in slack else full
+            motor.rate = -limit_to_range(rate, -motors["max_speed_rad_per_s"], motors["max_speed_rad_per_s"])
+            full = motors["arm_torque_nm" if joint < 4 else "leg_torque_nm"]
+            motor.max_force = motors["slack_torque_nm"] if joint // 2 in slack else full
         self.foot_force = [0.0] * 4
         self.hand_force = [0.0, 0.0]
-        for _ in range(body["physics_steps_per_tick"]):
+        for _ in range(self.config["physics"]["physics_steps_per_tick"]):
             self.space.step(dt)
             for motor in self.motors:
                 self.work += abs(motor.impulse / dt * (motor.b.angular_velocity - motor.a.angular_velocity)) * dt
@@ -199,7 +199,7 @@ class Climber:
 
     @property
     def t(self):
-        return self.ticks * self.config["body"]["control_tick_seconds"]
+        return self.ticks * self.config["physics"]["control_tick_seconds"]
 
     def tip(self, limb):
         """World position of a hand or foot."""
@@ -242,7 +242,7 @@ class Climber:
 
     def head(self):
         """(centre, radius) of the head."""
-        radius = self.config["body"]["head_radius_m"]
+        radius = self.config["body_proportions"]["head_radius_m"]
         return tuple(self.torso.local_to_world((0, self.half_length[self.torso] + radius))), radius
 
     def roots(self):

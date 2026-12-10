@@ -1,51 +1,58 @@
 seed: 42
 
-body:
+physics:
   gravity_m_per_s2: -9.81
-  control_tick_seconds: 0.016666666666666666
+  control_tick_seconds: 0.016666666666666666  # 60 Hz
   physics_steps_per_tick: 8
-  physics_solver_iterations: 30
-  torso: {length_m: 0.50, mass_kg: 4.0}
-  upper_arm: {length_m: 0.32, mass_kg: 0.35}
-  forearm: {length_m: 0.30, mass_kg: 0.25}
-  thigh: {length_m: 0.42, mass_kg: 0.9}
-  shin: {length_m: 0.40, mass_kg: 0.5}
-  shoulder_offset_m: 0.09
+  solver_iterations: 30
+
+# 70 kg, ~1.75 m adult. Lengths close to Winter (2009) for 1.75 m.
+# Masses: Dempster fractions, Winter (2009) Table 4.1. Torso includes head, forearm hand, shin foot.
+body_proportions:
+  torso: {length_m: 0.50, mass_kg: 40.46}  # 0.578
+  upper_arm: {length_m: 0.32, mass_kg: 1.96}  # 0.028
+  forearm: {length_m: 0.30, mass_kg: 1.54}  # 0.022
+  thigh: {length_m: 0.42, mass_kg: 7.00}  # 0.100
+  shin: {length_m: 0.40, mass_kg: 4.27}  # 0.061
+  shoulder_offset_m: 0.09  # narrow for a 2D side view
   hip_offset_m: 0.07
   head_radius_m: 0.1
   foot_radius_m: 0.025
-  # Each joint's angle to its parent segment. At 0 arms point up and legs down; positive turns the limb anticlockwise.
-  # The forearm and shin limits are angles to the torso, so a hand or foot can never fold back across the body.
-  joint_limits_rad:
-    right_shoulder: [-2.9, 0.4]
-    right_elbow: [0.0, 2.4]
-    left_shoulder: [-0.4, 2.9]
-    left_elbow: [-2.4, 0.0]
-    right_hip: [-0.25, 2.2]
-    right_knee: [-2.4, 0.0]
-    left_hip: [-2.2, 0.25]
-    left_knee: [0.0, 2.4]
-    right_forearm: [-3.1, 1.2]
-    left_forearm: [-1.2, 3.1]
-    right_shin: [-0.6, 1.2]
-    left_shin: [-1.2, 0.6]
-  arm_motor_torque_nm: 30.0
-  leg_motor_torque_nm: 45.0
-  slack_motor_torque_nm: 3.0
-  motor_max_speed_rad_per_s: 6.0
-  reach_fraction: 0.97
+  reach_fraction: 0.97  # limbs never fully straight
+
+# Angle to the parent segment; 0 = arms up, legs down, positive = anticlockwise.
+# Forearm and shin limits are to the torso, so a limb can't fold across the body.
+joint_limits_rad:
+  right_shoulder: [-2.9, 0.4]
+  right_elbow: [0.0, 2.4]
+  left_shoulder: [-0.4, 2.9]
+  left_elbow: [-2.4, 0.0]
+  right_hip: [-0.25, 2.2]
+  right_knee: [-2.4, 0.0]
+  left_hip: [-2.2, 0.25]
+  left_knee: [0.0, 2.4]
+  right_forearm: [-3.1, 1.2]
+  left_forearm: [-1.2, 3.1]
+  right_shin: [-0.6, 1.2]
+  left_shin: [-1.2, 0.6]
+
+# Old 8 kg values x 70/8. Hold strengths in src/walls/routes.py match.
+motors:
+  arm_torque_nm: 262.5
+  leg_torque_nm: 393.75
+  slack_torque_nm: 26.25  # limb being repositioned
+  max_speed_rad_per_s: 6.0  # not mass-dependent
 
 contacts:
   grip_distance_m: 0.04
   grip_max_speed_m_per_s: 1.0
   overload_substeps_to_break: 6
-  # A fresh catch may stay overloaded longer: real hands absorb a catch over about 0.1 s.
-  overload_substeps_to_break_catch: 24
+  overload_substeps_to_break_catch: 24  # hands absorb a catch over ~0.1 s
   catch_window_seconds: 0.1
   max_slip_m: 0.03
   regrip_delay_seconds: 0.3
-  foot_friction: 1.0
-  foot_min_upward_push: 0.5
+  foot_friction: 1.0  # ~rubber on rock
+  foot_min_upward_push: 0.5  # within 60 degrees of vertical
 
 episode:
   fall_distance_m: 1.0
@@ -55,7 +62,7 @@ episode:
 fitness:
   checkpoint_hold_seconds: 0.25
   checkpoint_max_speed_m_per_s: 0.3
-  work_for_no_credit_j: 400.0
+  work_for_no_credit_j: 3500.0  # 400 on the 8 kg body, x 70/8
   breaks_for_no_credit: 3
 
 ga:

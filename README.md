@@ -99,7 +99,9 @@ rock_climber/
 │   ├── controller/          decides every move (no physics)
 │   │   ├── genome.py            the 36 genes and their ranges
 │   │   ├── planner.py           picks the next limb, hold and torso position
+│   │   ├── move_scoring.py      the features a move is scored on, weighted by the genes
 │   │   ├── control.py           runs each move: let go, reach, grip, settle
+│   │   ├── motion.py            torso glide, limb aim and joint rates for each tick
 │   │   ├── jump.py              crouch, push and catch
 │   │   ├── motors.py            joint speed commands
 │   │   └── interface.py         what the controller sees and sends

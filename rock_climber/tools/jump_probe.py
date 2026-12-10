@@ -58,7 +58,7 @@ def attempt(stance, target, genome):
                                                             if option.is_jump and option.hold == target]
     jumped, closest, held_since = False, None, None
     try:
-        for _ in range(round(ATTEMPT_SECONDS / CONFIG["body"]["control_tick_seconds"])):
+        for _ in range(round(ATTEMPT_SECONDS / CONFIG["physics"]["control_tick_seconds"])):
             observation = climber.observe()
             move = state.move
             if move is not None and move.is_jump:
