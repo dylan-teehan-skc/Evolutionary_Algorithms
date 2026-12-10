@@ -1,7 +1,7 @@
 <h1 align="center">Evolving a Rock-Climbing Stickman</h1>
 
 <p align="center"><img src="docs/cover_picture.png" width="240" alt="The evolved climber reaching FINISH"/></p>
-<p align="center"><b><a href="https://drive.google.com/file/d/1_hujWHAlXw1c9g7GmVu22_kPgMhmrc2h/view?usp=drive_link">▶ Watch it learn to climb</a></b></p>
+<p align="center"><b><a href="https://drive.google.com/file/d/1tGlqW66_A8CsD8EAj546DTNFarYcluAG/view?usp=sharing">▶ Watch it learn to climb</a></b></p>
 
 A 2D stickman in a physics simulation learns to climb a rock wall to a FINISH hold. A genetic algorithm (GA) evolves 36 numbers that decide which hold to reach for, how to move the body and when to jump. No move is written by hand.
 
