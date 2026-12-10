@@ -68,7 +68,7 @@ The same GA runs on four BBOB functions, which have published results, and on th
 | | | Hill | 317 | 822 | 512 | 505 | 127 | 0/30 | 2.9e-11 |
 | | | Random | 1110 | 1540 | 1290 | 1280 | 115 | 0/30 | |
 
-![Convergence on BBOB](figures/fig-1-bbob-convergence.png)
+![Convergence on BBOB](figures/bbob-best-error-over-time.png)
 
 Fig. 1 plots the median best-so-far error against evaluations per dimension, with the interquartile range shaded.
 
@@ -131,9 +131,9 @@ From the 2009 BBOB archive, read with `cocopp` at our budget (1000 × D) on the 
 | f15 Rastrigin rot. | 10 | **21.2** | 60.0 | 129 | 110 | 135 | 6.96 |
 | f15 Rastrigin rot. | 40 | **292** | 505 | 1280 | 747 | 1250 | 35.8 |
 
-![ECDF f15 10D](figures/fig-2-ecdf-f15-10d.png)
+![ECDF f15 10D](figures/rotated-rastrigin-targets-reached.png)
 
-Fig. 2 shows the fraction of the 51 targets reached against log₁₀(evaluations / D) on f15, 10D. Our budget ends at x = 3. The other ECDFs are in `docs/figures/ecdf_f*.png`.
+Fig. 2 shows the fraction of the 51 targets reached against log₁₀(evaluations / D) on f15, 10D. Our budget ends at x = 3.
 
 - **Our setup is correct.** Our random search matches the archive's on every row (13.5 vs 14.5, 207 vs 205, 1220 vs 1270, …).
 - **Our GA is ahead of GA_nicolau on all 8 problems**, by 2.5× to 7000×. That GA was designed for budgets up to 10⁵ × D and overtakes ours on f15 after about 10⁴ × D (Fig. 2). So this means ours converges faster, not that it is a better GA.
@@ -159,7 +159,7 @@ Each evaluation is one simulated climb of up to 420 s, ending early on a fall or
 
 *p: two-sided Wilcoxon rank-sum. Â₁₂: Vargha–Delaney effect size [12], the chance that a random GA run beats a random random-search run (0.5 = no difference). The hill climber was not run on the wall.*
 
-![Convergence on the dyno wall](figures/fig-3-dyno-wall-convergence.png)
+![Convergence on the dyno wall](figures/climbing-wall-best-fitness-over-time.png)
 
 Fig. 3 plots the best fitness so far against climbs used. Both start level; random search flattens at about 7.3 within 100 climbs, while the GA keeps rising in steps and is still rising at 1,000.
 
