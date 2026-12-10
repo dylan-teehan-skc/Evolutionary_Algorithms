@@ -1,237 +1,155 @@
-# Design Document: Evolving a Rock-Climbing Stickman
+# Rock Climber: Design
 
-CS6524 Evolutionary Algorithms, Group 8: Dylan Teehan and Edmund Phelan
+A two-dimensional (2D) stickman learns to climb a simulated rock wall to a FINISH hold. One rule shaped every decision: we may change the wall, the fitness function and what the body is able to do, but never which move the climber makes. No route, hold sequence or jump is written by hand, so the genetic algorithm (GA) has to find all of them.
 
-Companion documents: [test report](test_report.md) · [AI usage declaration](ai_declaration.md) (appendix) · [README](../README.md)
+The design answers three research questions:
 
----
-
-## 1. Goal and constraints
-
-**Goal.** A 2D stickman in a physics simulation learns to climb a rock wall to a FINISH hold. Every move it makes is chosen by evolved behaviour.
-
-**The constraint that shapes the whole design:** *we may change the wall, the fitness function and what the body can do, but never which move the climber makes.* No route, sequence of holds or jump is hand-coded. The genetic algorithm (GA) has to find all of them.
-
-**Research questions**
 1. Can the climber choose its own route up a wall with many possible holds?
 2. Can it learn a *dyno*, a jump to a hold it cannot reach statically?
 3. Can it reach the top of a wall that gets harder with height?
 
-**Practical constraints**
-- **Evaluation cost.** One fitness evaluation is a full physics climb of up to 420 s simulated time, costing 1 to 5 s of CPU. A run of a few thousand evaluations therefore takes tens of minutes, even in parallel. This drives the population size, the evaluation cache and the choice of benchmarks.
-- **No EA frameworks.** Every evolutionary operator is our own code (`src/ga/`).
-- **Reproducibility.** A single seeded random generator controls each run. The physics is deterministic, so the same seed and settings always reproduce the same run.
+How the code is split into modules is in the [architecture document](ARCHITECTURE.md); this document covers the algorithm.
 
----
 
-## 2. Language and tools
+## 1. Algorithm flow
 
-| Choice | Reason |
+![The GA loop](diagrams/design-1-ga-loop.png)
+
+A run starts with 30 random climbers and scores each with one simulated climb. Each generation then keeps the 2 best, breeds 28 children and scores them, until the evaluation budget is spent (§5).
+
+![One climb](diagrams/design-2-one-climb.png)
+
+One climb steps the physics 60 times a second. On each tick the controller reads the body, checks whether the climb is over, and moves the joints towards its current move. When a move finishes, a planner rates every possible next move using the climber's genes and picks the best. Naderi et al. split simulated climbing the same way, into "a graph-based highlevel path planner with low-level sampling-based optimization" [1]. The difference is that our planner's preferences are evolved.
+
+
+## 2. Representation
+
+![The genome](diagrams/design-3-genome.png)
+
+A genome is 36 numbers in [0, 1]. `decode()` in `src/controller/genome.py` maps each gene linearly onto its physical range, for example a preparation time in [0.1, 0.8] s, and the six move weights are rescaled to sum to 1. The genes are preferences, not a route: they weight how the planner scores each possible move, set how the body makes it, and decide whether and how to jump. The route comes out of those preferences and is never stored.
+
+We evolve only the controller of a fixed, hand-designed body. Gallagher et al. did the same for a hexapod and showed "that these controllers are amenable to hardware implementation" [2]. We rejected evolving the controller as a program. Tree-based genetic programming (GP) searches over program shapes as well as numbers, and every evaluation costs seconds of physics. Grammatical evolution (GE) [3] maps a string of integer codons through a grammar, so one small change early in the genome can rewrite the whole program. A binary encoding was rejected too, because every setting is continuous: "the real-coding approach seems particularly natural when tackling optimization problems of parameters with variables in continuous domains" [4].
+
+Three details follow from this choice:
+
+- **One scale for every gene.** Genes in metres, seconds, radians and gains all live on [0, 1], so one mutation size, σ = 0.1, means 10% of the range for every gene.
+- **How to choose, not which poses.** The genome stays the same length whatever the wall, unlike the fixed pose cycle of our Assignment 01 ladder climber.
+- **Four genes for the last jump only.** That dyno goes up and to the left from a different pose, and the settings that suited the first two left the climber about 5 cm short.
+
+
+## 3. Fitness
+
+![Fitness](diagrams/design-4-fitness.png)
+
+Fitness is worked out after the climb, from its recorded trace (`src/ga/fitness.py`). Whole points come from milestones, and small fractional terms give a gradient between them.
+
+| Term | Points | Why |
+|---|---|---|
+| Verified checkpoint | 1 each | The main measure of progress. It counts only if the torso stays in the checkpoint for 0.25 s, supported by a hand, below 0.3 m/s, and in order |
+| Jump caught | 1 each | Research question 2. A catch always beats a near miss of the same jump |
+| FINISH | 2 | Reaching the top |
+| Partial progress | up to 0.8 | Without it, most early climbers share the same whole-number score and selection has nothing to work with |
+| Quality | up to 0.19 | Breaks ties towards low motor work, few broken grips and early success |
+| Speed | up to 0.5 | The same climb done faster scores more |
+| Jump shaping | up to 0.3 | Credit for rising after a catch and for nearly catching the next jump |
+
+The fractional terms are reward shaping, which has a known risk: Ng et al. show that "some well-known bugs in reward shaping procedures are shown to arise from non-potential-based rewards" [5], and ours are not potential-based. We meant them to stay below one milestone, but their maxima add up to 1.79. In the common case this does not matter, and a test checks that a slow climb with one more checkpoint beats a fast one without it. In the rare case, a climber that reaches the next checkpoint too fast to verify it collects almost all the partial-progress credit and can outscore a climber with one more verified checkpoint.
+
+Evolution also exploits any gap between the fitness function and what we meant. Lehman et al. collect many cases where "digital evolution often acts to fulfill the letter of the law (i.e. the fitness function)" [6]. So progress is measured on the torso rather than a hand, checkpoints must be held, supported and slow, grips attach only within 4 cm and below a maximum hand speed, and motor torque and speed are capped. A climb whose physics stops returning finite numbers scores 0, and every saved champion is replayed and must reproduce its score exactly.
+
+
+## 4. Operators
+
+![GA operators](diagrams/design-5-operators.png)
+
+Each operator is one file in `src/ga/`, with the generation loop in `evolution.py`.
+
+- **Selection** is a tournament of 3. Tournament size sets the selection pressure directly: "the more competitors, the higher the resulting selection pressure" [7].
+- **Crossover** draws a weight w ~ U(0, 1) for each gene; one child gets w·a + (1 − w)·b and the other its mirror.
+- **Elitism** means "making sure that the best performing chromosome always survives intact from one generation" to the next [4]. The simulation is deterministic, so elites keep their scores and are never simulated again, and a score cache does the same for any repeated genome.
+- **MAP-Elites archive** (optional, `--qd`). On the wall, runs stalled before the first dyno: the population converged on safe static climbers and lost the ones that set up a jump but missed it, which are the stepping stones a dyno needs. The archive keeps the best climber "at each point in a low-dimensional" behaviour space [8], here one cell per pair of jumps caught and 0.2 m height band, and half of all parents come from it.
+
+
+## 5. Termination
+
+A run stops when the evaluation budget is spent. Only new genomes count, so the budget is used exactly. Two optional stops exist: a number of generations without a new best (`max_generations_without_gain`, off by default), and a `STOP` file, which is the only stop under `--forever`. On the BBOB benchmark the GA also stops at COCO's final target, f − f_opt ≤ 10⁻⁸ [9]. We use a budget rather than a fitness target because the best possible climbing score is not known, and a fixed budget makes runs comparable with each other and with the baselines.
+
+
+## 6. Parameter settings
+
+![Parameter settings](diagrams/design-6-parameters.png)
+
+The settings are the ones from Assignment 01. We then varied each one on BBOB [9]; the full results are in §4–5 of the [test report](test_report.md).
+
+| Parameter | What BBOB showed |
 |---|---|
-| **Python 3.13** | Mature physics, numerics and plotting libraries. Fast enough because the cost is in the physics engine (C), not the GA. Both group members know it well. |
-| **pymunk 7.3** | A Python binding to the Chipmunk2D physics engine (written in C). Gives rigid bodies, joints, motors and contact handling for the body and the wall. |
-| **pygame-ce 2.5** | Renders replay videos only. It is never used in scoring. |
-| **numpy, scipy, matplotlib** | Numerics, the Wilcoxon rank-sum test and plots (benchmarks only). |
-| **coco-experiment / cocopp 2.8 / 2.9** | The official Python tools for the BBOB benchmark and its published data archive. |
-| **multiprocessing** (standard library) | Evaluates a generation's climbers in parallel worker processes. |
-| **uv** with `uv.lock` | A locked, reproducible environment: `uv sync` installs the exact versions. |
+| Population 30 | 10 is better on smooth functions; 100 is better only on the hardest problem (f15, 40D) |
+| Tournament 3 | 2 is worse or equal everywhere; 5 is better on smooth functions and equal on f15 |
+| Mutation chance 0.15 | The most sensitive setting. 0.05 is much better on smooth functions but worse on f15, 10D; 0.5 is worse everywhere |
+| Mutation size 0.1 | Smaller converges more finely but fails on multimodal functions; 0.2 is worse almost everywhere |
+| 2 elites | Without elitism the GA is significantly worse on all 8 problems |
 
-Exact versions are pinned in `pyproject.toml` / `uv.lock` and listed in the README.
+The settings sit at the exploratory end of the range. That costs performance on smooth functions but suits the climber's deceptive landscape, and restarting a stalled climber run with σ = 0.25 and 0.18 beat the old best within 38 generations. Training uses 5,000 evaluations, about 167 generations or 40 minutes on 8 cores; benchmark runs use 1,000.
 
----
 
-## 3. Architecture
+## 7. Changes since Assignment 01
 
-### 3.1 Module structure
+The method is the same: a fixed body, an evolved controller, a real-coded GA with the same operators and settings, and a fitness function that only counts verified progress. The task and the controller changed.
 
-![Module structure](../rock_climber/design/01_modules.png)
-
-The code is layered so that the evolutionary algorithm knows nothing about climbing, and the climbing logic knows nothing about the physics engine:
-
-| Layer | Folder | Responsibility |
-|---|---|---|
-| Entry | `src/train.py`, `config.yaml`, `routes/` | Reads settings and the wall, runs the GA, saves the best climber, renders a video |
-| **Search (GA)** | `src/ga/` | `initialisation`, `selection`, `crossover`, `mutation`, `fitness` (fitness function, score cache, MAP-Elites archive), `evolution` (the generation loop), `runner` (one or many processes) |
-| Simulation | `src/sim/` | `episode` runs one climb tick by tick. `climber` is the pymunk body (8 motors, grips, feet). |
-| Pure core | `src/controller/`, `src/body/`, `src/walls/` | The genome and its decoding, the move planner, the controller state machine, limb geometry, inverse kinematics |
-| Output | `src/video/` | Replay rendering |
-| Benchmarks | `benchmarks/` | Baselines (random search, hill climber) and the benchmark scripts (see the test report) |
-
-**Why this structure.**
-- **The GA is problem-independent.** `evolve()` takes any `evaluate(genome) → score` function and a gene count. That is what allowed the *same, unchanged* GA to be benchmarked on BBOB (test report §2).
-- **The pure core has no input or output.** The controller and fitness logic are pure functions of their inputs, so they can be unit-tested without running physics. An automated test (`tests/test_import_boundary.py`) fails the build if the GA or controller ever imports pymunk, pygame or a file reader.
-- **One file per evolutionary operator.** Each operator can be read, tested and replaced on its own. This follows the structure we planned in our earlier GA and GP work.
-
-> Note: diagram 01 predates the split of `ga/evolution.py` into one file per operator and the move of the fitness function into `ga/`. The table above is the current structure.
-
-### 3.2 Algorithm flow
-
-![The GA loop](../rock_climber/design/02_ga_loop.png)
-
-**Figure: one GA run.** Initialise 30 climbers, score each with one physics climb, then repeat: keep the 2 elites, breed the rest by tournament selection, blend crossover and Gaussian mutation, and score the new children. Stop when the evaluation budget is spent.
-
-![One climb](../rock_climber/design/03_one_climb.png)
-
-**Figure: scoring one climber.** The genome is decoded into a climbing style. Physics runs at 60 Hz. Whenever a move finishes, the planner rates every possible next move using the climber's genes and performs the best one. The recorded trace is scored after the climb.
-
----
-
-## 4. Representation
-
-![Representation](../rock_climber/design/04_representation.png)
-
-**A genome is 36 real numbers in [0, 1].** `decode()` (`src/controller/genome.py`) maps each gene linearly onto its physical range (`low + g × (high − low)`), for example `prepare_seconds` ∈ [0.1, 0.8] s, `arm_stiffness` ∈ [1, 20] and `right_side_bias` ∈ [−1, 1]. The six move weights are then normalised to sum to 1.
-
-**What the genes encode.** The genes are *preferences and body mechanics*, not a route.
-- They weight how the planner scores each candidate move (progress, reach distance, hold strength, support, future options, revisits).
-- They control how the body executes a move: torso shift, lean, knee bend, servo stiffness and damping, timings.
-- They decide whether and how to jump: willingness, crouch, leg drive, release delay.
-
-At every decision point the planner lists every feasible "limb → hold" move (and every jump), scores each one with the evolved weights, and performs the best. **The route therefore emerges from the genes. It is never written down.**
-
-**Why this representation.**
-- **Real-valued, not binary.** Every setting is continuous. Real coding avoids the Hamming cliffs and precision limits of binary encoding and lets crossover produce intermediate values [1, ch. 4].
-- **A shared [0, 1] scale.** The genes have very different units (metres, seconds, radians, gains). Normalising them means one mutation size, σ = 0.1 ("10% of the gene's range"), suits every gene.
-- **Preferences, not joint angles.** In Assignment 01 the ladder genome stored joint poses for a fixed four-phase cycle. A wall with 79 holds has no fixed cycle, so the genome instead encodes how to *choose* and *execute* moves. Its length stays the same whatever the wall.
-- **Fixed body, evolved controller.** Following Gallagher et al. [2], the body is designed by hand and only the controller evolves. This keeps the search space small, compared with co-evolving body and brain as in Sims [3].
-- **Separate genes for the last jump.** One genome drives the whole wall, so jump settings that suit the first two dynos can hurt the last one. The last dyno goes up and to the left from a different pose, and the climber kept missing it by about 5 cm. Four "final jump" genes adjust the jump settings for that dyno only.
-
----
-
-## 5. Fitness function
-
-![Fitness](../rock_climber/design/05_fitness.png)
-
-Fitness is computed **after** the climb from the recorded trace (`src/ga/fitness.py`):
-
-```
-score = verified checkpoints                       (integer, 1 each, 14 on the wall)
-      + jumps caught                               (integer, 1 each)
-      + 2 for pressing FINISH
-      + 0.8  × partial progress toward the next checkpoint      ┐
-      + 0.19 × climb quality (low work, few broken grips, early) │ together always < 1
-      + up to 0.5 speed credit (checkpoints verified early)      │
-      + up to 0.15 for rising after a catch / nearly catching    ┘
-```
-
-### 5.1 Design rationale (fitness review)
-
-| Term | Weight | Why |
-|---|---|---|
-| Verified checkpoint | 1 | The main measure of progress. A checkpoint only counts if the torso holds it for 0.25 s, supported by a grip, moving at most 0.3 m/s, and **in order**. A fling upwards followed by a fall scores nothing. |
-| Jump caught | 1 | Dynos are research question 2. A caught jump is a discrete achievement, worth as much as a checkpoint. |
-| FINISH | 2 | Reaching the top is the goal. It is worth more than any near miss, so no partial behaviour can outscore finishing (tested: `test_finish_beats_the_best_near_miss`). |
-| Partial progress | 0.8 | A gradient towards the next checkpoint before it is reached. Without it, most early climbers score the same integer and selection has nothing to work with. |
-| Quality | 0.19 | Breaks ties in favour of efficient climbs (low motor work, few broken grips, early success) among climbers with the same progress. |
-| Speed | ≤ 0.5 | The same climb done faster scores more. |
-| Shaping | ≤ 0.15 each | Credit for rising after a catch and for nearly catching the next jump (scaled over 0.6 m). This gives the hardest step, the dyno, a gradient. |
-
-**The key invariant:** partial progress, quality, speed and shaping together stay **below 1**. So **one more checkpoint or jump always beats any amount of style** (tested: `test_one_more_checkpoint_late_still_beats_stopping_early_and_fast`). The fractional terms are reward shaping [4]: they guide the search between integer milestones, but cannot change the ordering of real achievements.
-
-**Guarding against exploits.** Evolution exploits any gap between what is measured and what is meant, including physics-engine glitches [5]. The defences:
-- progress is measured on the torso, not a hand, so stretching an arm doesn't count;
-- checkpoints must be held, supported and slow-moving;
-- grips only attach within 4 cm and below a maximum hand speed;
-- motor torque and speed are capped;
-- non-finite physics ends the run with a score of 0;
-- champions are always checked by replaying their stored genome.
-
----
-
-## 6. Evolutionary operators
-
-![Operators](../rock_climber/design/06_operators.png)
-
-| Step | Implementation | File |
-|---|---|---|
-| **Initialisation** | Every gene drawn uniformly from [0, 1]. Climbers saved from earlier runs can optionally replace the first random genomes (`--seed-from`). | `initialisation.py` |
-| **Selection** | Tournament of size 3: pick 3 at random (with replacement), and the fittest becomes a parent. | `selection.py` |
-| **Crossover** | Blend (arithmetic) crossover, always applied. For each gene, w ~ U(0, 1). One child gets w·a + (1−w)·b and the other the mirror. | `crossover.py` |
-| **Mutation** | Gaussian. Each gene, with probability 0.15, gets N(0, 0.1) added and is clamped back into [0, 1]. | `mutation.py` |
-| **Replacement** | Generational with elitism: the 2 best carry over unchanged, keeping their scores, and children fill the remaining 28 places. | `evolution.py` |
-| **Evaluation** | A batch is scored in parallel. A cache means a genome already scored is never simulated again and costs no budget. | `fitness.py`, `runner.py` |
-
-**Optional enhancement: a MAP-Elites archive (`--qd`).** The climber's landscape is deceptive. A climber that sets up a dyno well but fails it scores *below* one that climbs statically and gives up, so the population can lose the stepping stones a jump needs. With `--qd`, every scored climber is offered to an archive with one cell per (jumps caught, 0.2 m band of the highest supported torso height), keeping the best climber per cell [6]. Half of all parents are then drawn from the archive. This keeps diverse partial solutions breeding.
-
----
-
-## 7. Termination
-
-A run stops at the first of:
-1. **Evaluation budget spent.** The budget counts *unique* evaluations (cached repeats are free). The last generation may be partial, so the budget is spent exactly.
-2. **Patience** (optional, `patience` in `config.yaml`, off by default): stop after that many generations without a new best.
-3. **Manual stop**: `--forever` ignores the budget and stops when a file named `STOP` appears. The current generation finishes and the best climber is saved.
-
-In the BBOB benchmark the GA also stops if COCO's final target, f − f_opt ≤ 10⁻⁸, is reached.
-
-A budget is used instead of a fitness target because the maximum score is not known in advance (speed and quality credits vary), and a budget makes runs comparable with each other and with the baselines.
-
----
-
-## 8. Parameter settings and rationale
-
-![Parameters](../rock_climber/design/07_parameters.png)
-
-| Parameter | Value | Rationale | Evidence from benchmarking (test report §4–5) |
-|---|---|---|---|
-| Genome length | 36 | One gene per controller setting | — |
-| Gene range | [0, 1] | One mutation size suits every gene | — |
-| Population | 30 | Every climber costs a full physics climb, so a small population gives more generations for the same budget. With 30, the GA beat random search on both ladders in Assignment 01 (median 6.52 vs 3.59). | On BBOB, 10 is better on smooth functions and 100 is better only on the hardest (f15 40D). 30 is a compromise. |
-| Budget | 5000 evaluations for training, 1000 for benchmark runs | Training: about 167 generations, around 40 min on 8 cores. Benchmarks: 30 runs per algorithm must fit overnight on a laptop. The best development climber finished within 771 evaluations. | — |
-| Selection | Tournament, size 3 | Moderate pressure: the best usually wins, but weaker climbers still breed [7]. On OneMax in our earlier work, tournament reached 100/100 where roulette stalled at 99. | Size 2 is worse or the same everywhere. Size 5 is better on smooth functions and the same on f15. |
-| Crossover rate | 1.0 | Every child mixes two parents. The elites already protect the best, so nothing is lost. | — |
-| Mutation chance | 0.15 per gene | About 5 of the 36 genes change per child: small steps around good climbers | The most sensitive setting: 0.05 is much better on smooth functions and worse on f15 10D. 0.5 is worse everywhere. |
-| Mutation size | σ = 0.1 | 10% of a gene's range: a nudge, not a jump. When a run stalled, restarting with 0.25 / 0.18 beat the old best within 38 generations. | Smaller σ is better for fine convergence and worse on multimodal functions. 0.2 is worse almost everywhere. |
-| Elites | 2 | The best climber is never lost. The simulation is deterministic, so elites keep their scores without being re-simulated. | Removing elitism is significantly worse on all 8 BBOB problems. |
-| Random seed | 42 for training, 0–29 for benchmarks | The same seed and settings always give the same run, so results can be checked | — |
-
-**Overall:** the settings sit at the *exploratory* end of the range. That was chosen deliberately for the climber's deceptive landscape, and it costs performance on smooth functions (test report §4.1).
-
----
-
-## 9. Links to the literature
-
-| Design choice | Source |
+| Change | Why |
 |---|---|
-| Fixed, hand-designed body, evolved controller only | Gallagher et al. [2], evolved controllers for a fixed hexapod; Sims [3] for the alternative of co-evolving body and brain, which we rejected as too large a search space |
-| Fitness built from verified, sustained achievements, with replay checks | Lehman et al. [5], on evolved agents exploiting misspecified fitness and simulator bugs |
-| Fractional shaping terms that cannot override real progress | Ng et al. [4], potential-based reward shaping |
-| Real coding, blend crossover, Gaussian mutation | Eiben and Smith [1, ch. 4] |
-| Tournament selection, size 3 | Miller and Goldberg [7] |
-| Elitism | De Jong [8] |
-| MAP-Elites archive for a deceptive landscape | Mouret and Clune [6] |
-| Benchmarking on BBOB, Wilcoxon tests | Hansen et al. [9]; Derrac et al. [10] (see the test report) |
+| Ladder replaced by a graded wall: 79 holds, 14 checkpoints, 3 dynos, FINISH | A ladder has one route, so there is nothing to decide |
+| Four-phase pose controller replaced by a move-choice planner with inverse kinematics | A fixed cycle cannot choose between holds |
+| 23 / 50 genes replaced by 36, including jump and last-jump genes | The dynos need jumps, and one jump setting could not serve all three |
+| Fitness extended with jumps, FINISH and fractional terms | The same rule (held, supported, in order), with a gradient towards the dynos |
+| Optional MAP-Elites archive | Runs lost the stepping stones that dynos need |
+| Legs used for support and push | Unloads the hands and drives jumps |
+| One file per operator; benchmarks in `benchmarks/` | Easier to read and test, with identical results on 5 seeds |
+| BBOB benchmarking against random search and a hill climber | The climber has no published results to compare with |
 
----
 
-## 10. Changes since the Assignment 01 design
+## 8. Tools
 
-The Assignment 01 presentation proposed a **2D stick figure climbing a ladder**: a fixed body, a hand-designed four-phase state machine (reach right → pull → reach left → pull), and a GA tuning its joint poses, phase timeouts and servo gains (23 genes, later 50 with legs and swing). The GA itself was the one described in §6. The method (fixed body, evolved controller, real-coded GA, anti-exploit fitness) carried over. The task and the controller changed:
-
-| # | Change | Reason |
+| Tool | Version | Why |
 |---|---|---|
-| 1 | **Ladder → graded rock wall** (79 holds, 14 checkpoints, three dynos, a FINISH hold) | A ladder has one obvious route of evenly spaced rungs, so there is no decision for evolution to make. The wall makes route choice, dynos and rising difficulty real problems, i.e. research questions 1–3. |
-| 2 | **Four-phase pose controller → move-choice controller.** The genes became preferences that score candidate moves, plus body mechanics; inverse kinematics places the body. | A fixed reach/pull cycle cannot address a wall where any limb could go to any of many holds. Encoding *how to choose* keeps the genome a fixed size and keeps the "evolution decides every move" constraint. |
-| 3 | **Genome: 23 / 50 genes → 36 genes**, including jump genes and four last-jump genes | Jump genes were added for dynos. The last-jump genes were added because one jump setting could not serve all three dynos (§4). |
-| 4 | **Fitness: verified rungs + 0.5 × partial rise → checkpoints + jumps + FINISH + shaping (§5)** | The same anti-exploit principle (held, supported, in order), extended to jumps and finishing. Shaping terms were added because the dynos created plateaus with no gradient. |
-| 5 | **Optional MAP-Elites archive** | Runs stalled before the dynos, because climbers that set up a jump scored below safe static climbers. The archive keeps those stepping stones (§6). |
-| 6 | **The legs are now used** (feet push and support) | Needed to unweight hands and to drive jumps |
-| 7 | **The GA split into one module per operator; benchmarks moved to `benchmarks/`** | Readability and testability. Verified to give identical results to the old single module on 5 seeds. |
-| 8 | **Benchmarking added: BBOB plus random search and hill-climber baselines** | Required for comparison with the literature. The climber has no published results. |
+| Python | 3.14.7 (3.12 or later) | Mature physics, numeric and plotting libraries; the time is spent in the physics, not the GA |
+| Pymunk | 7.3.1 | 2D rigid bodies, joints and motors, "built on top of Munk2D, a fork of the very capable 2D physics library Chipmunk2D" [10] |
+| pygame-ce | 2.5.8 | Replay videos only; never used in scoring [11] |
+| NumPy, SciPy, Matplotlib | 2.5.5, 1.18.1, 3.11.2 | Arrays [12], the Wilcoxon rank-sum test [13] and plots [14], in the benchmarks only |
+| coco-experiment, cocopp | 2.8.4, 2.9.4 | The official BBOB tools and archive reader [9] |
+| uv | locked by `uv.lock` | Installs the exact versions [15] |
 
-The GA operators and their parameter values (§6, §8) are **unchanged** from Assignment 01.
+No evolutionary computation framework is used; every operator is our own code.
 
----
 
 ## References
 
-[1] A. E. Eiben and J. E. Smith, *Introduction to Evolutionary Computing*, 2nd ed. Berlin, Germany: Springer, 2015.  
-[2] J. C. Gallagher, R. D. Beer, K. S. Espenschied, and R. D. Quinn, "Application of evolved locomotion controllers to a hexapod robot," *Robotics and Autonomous Systems*, vol. 19, no. 1, pp. 95–103, 1996.  
-[3] K. Sims, "Evolving virtual creatures," in *Proc. SIGGRAPH '94*, 1994, pp. 15–22.  
-[4] A. Y. Ng, D. Harada, and S. Russell, "Policy invariance under reward transformations: Theory and application to reward shaping," in *Proc. 16th Int. Conf. Machine Learning (ICML)*, 1999, pp. 278–287.  
-[5] J. Lehman, J. Clune, D. Misevic *et al.*, "The surprising creativity of digital evolution: A collection of anecdotes from the evolutionary computation and artificial life research communities," *Artificial Life*, vol. 26, no. 2, pp. 274–306, 2020.  
-[6] J.-B. Mouret and J. Clune, "Illuminating search spaces by mapping elites," arXiv:1504.04909, 2015.  
-[7] B. L. Miller and D. E. Goldberg, "Genetic algorithms, tournament selection, and the effects of noise," *Complex Systems*, vol. 9, no. 3, pp. 193–212, 1995.  
-[8] K. A. De Jong, "An analysis of the behavior of a class of genetic adaptive systems," Ph.D. dissertation, Univ. of Michigan, Ann Arbor, MI, USA, 1975.  
-[9] N. Hansen, A. Auger, R. Ros, O. Mersmann, T. Tušar, and D. Brockhoff, "COCO: A platform for comparing continuous optimizers in a black-box setting," *Optimization Methods and Software*, vol. 36, no. 1, pp. 114–144, 2021.  
-[10] J. Derrac, S. García, D. Molina, and F. Herrera, "A practical tutorial on the use of nonparametric statistical tests as a methodology for comparing evolutionary and swarm intelligence algorithms," *Swarm and Evolutionary Computation*, vol. 1, no. 1, pp. 3–18, 2011.  
+[1] K. Naderi, J. Rajamäki, and P. Hämäläinen, "Discovering and synthesizing humanoid climbing movements," *ACM Transactions on Graphics*, vol. 36, no. 4, Art. 43, 2017, doi: 10.1145/3072959.3073707.
+
+[2] J. C. Gallagher, R. D. Beer, K. S. Espenschied, and R. D. Quinn, "Application of evolved locomotion controllers to a hexapod robot," *Robotics and Autonomous Systems*, vol. 19, no. 1, pp. 95–103, 1996.
+
+[3] C. Ryan, J. J. Collins, and M. O'Neill, "Grammatical evolution: Evolving programs for an arbitrary language," in *Genetic Programming (EuroGP 1998)*, LNCS vol. 1391. Berlin, Germany: Springer, 1998, pp. 83–96.
+
+[4] F. Herrera and M. Lozano, "Two-loop real-coded genetic algorithms with adaptive control of mutation step sizes," *Applied Intelligence*, vol. 13, pp. 187–204, 2000.
+
+[5] A. Y. Ng, D. Harada, and S. Russell, "Policy invariance under reward transformations: Theory and application to reward shaping," in *Proc. 16th Int. Conf. Machine Learning (ICML)*, 1999, pp. 278–287.
+
+[6] J. Lehman *et al.*, "The surprising creativity of digital evolution: A collection of anecdotes from the evolutionary computation and artificial life research communities," *Artificial Life*, vol. 26, no. 2, pp. 274–306, 2020.
+
+[7] B. L. Miller and D. E. Goldberg, "Genetic algorithms, tournament selection, and the effects of noise," *Complex Systems*, vol. 9, no. 3, pp. 193–212, 1995.
+
+[8] J.-B. Mouret and J. Clune, "Illuminating search spaces by mapping elites," arXiv:1504.04909, 2015.
+
+[9] N. Hansen, A. Auger, R. Ros, O. Mersmann, T. Tušar, and D. Brockhoff, "COCO: A platform for comparing continuous optimizers in a black-box setting," *Optimization Methods and Software*, vol. 36, no. 1, pp. 114–144, 2021.
+
+[10] V. Blomqvist, "Pymunk." [Online]. Available: https://www.pymunk.org/en/latest/
+
+[11] pygame-ce contributors, "pygame - Community Edition." [Online]. Available: https://pyga.me/
+
+[12] C. R. Harris *et al.*, "Array programming with NumPy," *Nature*, vol. 585, pp. 357–362, 2020.
+
+[13] SciPy developers, "scipy.stats.ranksums," SciPy v1.18.0 Manual. [Online]. Available: https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.ranksums.html
+
+[14] J. D. Hunter, "Matplotlib: A 2D graphics environment," *Computing in Science & Engineering*, vol. 9, no. 3, pp. 90–95, 2007.
+
+[15] Astral, "uv." [Online]. Available: https://docs.astral.sh/uv/
