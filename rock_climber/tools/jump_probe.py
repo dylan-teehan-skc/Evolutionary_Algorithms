@@ -47,7 +47,7 @@ def launch_stances(genome):
 
 
 def attempt(stance, target, genome):
-    """Start in `stance` and allow only jumps to `target`. Returns (outcome, closest miss in m, whether it jumped)."""
+    """Start in `stance` and allow only jumps to `target`. Returns (outcome, closest miss in m)."""
     route = replace(WALL, start=stance)
     style = decode(genome)
     climber, world = Climber(CONFIG, route), make_world(CONFIG, route)
@@ -69,7 +69,7 @@ def attempt(stance, target, genome):
             if target in observation.placed[:2]:
                 held_since = observation.t if held_since is None else held_since
                 if observation.t - held_since >= CONFIG["fitness"]["checkpoint_hold_seconds"]:
-                    return "caught", 0.0, jumped
+                    return "caught", 0.0
             else:
                 held_since = None
             state, command = control(style, world, state, observation, progress)
@@ -77,7 +77,7 @@ def attempt(stance, target, genome):
     finally:
         control_module.candidates = all_candidates
     broke = any(event[2] == "break" and event[3] == target for event in climber.events)
-    return ("broke" if broke else "missed" if jumped else "no jump offered"), closest, jumped
+    return ("broke" if broke else "missed" if jumped else "no jump offered"), closest
 
 
 def with_jump_genes(genome, crouch, leg_speed, release_delay):
@@ -94,7 +94,7 @@ def main():
         print(f"\n== {target} ({hold.kind}, {hold.capacity:.0f} N) at ({hold.x:.2f}, {hold.y:.2f}) from {stance}")
         outcomes, best_miss = {}, None
         for setting in itertools.product(GRID, GRID, GRID):
-            outcome, closest, _ = attempt(stance, target, with_jump_genes(genome, *setting))
+            outcome, closest = attempt(stance, target, with_jump_genes(genome, *setting))
             outcomes[outcome] = outcomes.get(outcome, 0) + 1
             if outcome != "caught" and closest is not None and (best_miss is None or closest < best_miss[0]):
                 best_miss = (closest, setting)

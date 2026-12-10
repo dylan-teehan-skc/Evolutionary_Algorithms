@@ -249,7 +249,3 @@ class Climber:
         """Shoulder and hip points."""
         pose = (self.torso.position.x, self.torso.position.y, self.torso.angle)
         return [limb_root(pose, spec) for spec in self.specs]
-
-    def mass(self):
-        """Total body mass in kg."""
-        return sum(part.mass for part in self.parts)

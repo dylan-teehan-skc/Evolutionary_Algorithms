@@ -92,7 +92,7 @@ def _draw_hold(surface, camera, hold, colour, shape_seed):
 class Wall:
     """Static drawing of the wall and route, redrawn every frame from a fixed seed."""
 
-    def __init__(self, route, video):
+    def __init__(self, route):
         self.route = route
         random_numbers = random.Random(HOLD_LOOK_SEED)
         self.looks = {hold_id: (random_numbers.choice(HOLD_COLOURS), random_numbers.random())
@@ -174,7 +174,7 @@ def write_progression(path, config, route, title, clips, replay):
 
     `replay(genome, on_frame)` runs the episode and returns run_episode's result."""
     video, dt = config["video"], config["physics"]["control_tick_seconds"]
-    wall = Wall(route, video)
+    wall = Wall(route)
     ticks_per_frame = max(1, round(video["speedup"] / (video["fps"] * dt)))
     writer = open_video(path, video)
     for clip in clips:

@@ -6,10 +6,10 @@ import math
 from dataclasses import replace
 from functools import cache, partial
 
-from src.controller.control import HANG_BELOW_HOLD_M, control, make_world, start
+from src.controller.control import control, make_world, start
 from src.controller.genome import decode
 from src.controller.interface import JumpProgress
-from src.controller.jump import final_jump_style
+from src.controller.jump import final_jump_style, hanging_pose_target
 from src.ga.fitness import checkpoint_step, finish_grip, score, supported
 from src.sim.climber import Climber
 
@@ -95,7 +95,7 @@ class JumpTracker:
             jumps = self.route.jump_holds
             following = holds[jumps[index + 1]] if index + 1 < len(jumps) else holds[self.route.top]
             self.armed_jump = None
-            self.goal_after_catch = (following.x, following.y - HANG_BELOW_HOLD_M)
+            self.goal_after_catch = hanging_pose_target(following)
 
     def summary(self):
         """The run's jump record."""

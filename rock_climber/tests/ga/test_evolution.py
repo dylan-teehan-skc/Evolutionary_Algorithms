@@ -81,7 +81,7 @@ class EvolveTest(unittest.TestCase):
 
     def test_last_generation_may_be_partial_so_the_budget_is_spent_exactly(self):
         f = Counter()
-        result = evolve(f, 5, dict(SETTINGS, max_evaluations=55), seed=4)
+        evolve(f, 5, dict(SETTINGS, max_evaluations=55), seed=4)
         self.assertEqual(f.calls, 55)
 
     def test_never_re_evaluates_a_scored_genome(self):

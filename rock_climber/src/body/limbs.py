@@ -37,7 +37,6 @@ class LimbSpec:
     rest_angle points a straight limb at zero joint angles (arms up, legs down); joint_limits are (low, high)
     for the root joint then the elbow or knee; tip_limits bound the lower segment's angle to the torso;
     reach is the furthest the tip is ever asked to go from the root."""
-    name: str
     root_offset: tuple
     upper_length: float
     lower_length: float
@@ -57,7 +56,6 @@ def limb_specs(body, joint_limits):
         upper = body["upper_arm" if arm else "thigh"]["length_m"]
         lower = body["forearm" if arm else "shin"]["length_m"]
         specs.append(LimbSpec(
-            name=name,
             root_offset=(side * body["shoulder_offset_m" if arm else "hip_offset_m"], half_torso if arm else -half_torso),
             upper_length=upper,
             lower_length=lower,
