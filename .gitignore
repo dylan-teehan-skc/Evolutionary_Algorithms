@@ -5,8 +5,8 @@ results/
 .planning/
 
 # BBOB: COCO-format data and cocopp output are regenerated locally (see README)
-rock_climber/benchmarks/bbob/exdata/
-rock_climber/benchmarks/bbob/ppdata/
+rock_climber/benchmarks/saved_runs/bbob/exdata/
+rock_climber/benchmarks/saved_runs/bbob/ppdata/
 
 # benchmark run logs
 rock_climber/*.log

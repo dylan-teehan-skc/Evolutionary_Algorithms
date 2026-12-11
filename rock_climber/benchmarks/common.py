@@ -2,12 +2,12 @@
 import bisect
 from pathlib import Path
 
-from benchmarks.hill_climber import hill_climber
-from benchmarks.random_search import random_search
+from benchmarks.baselines.hill_climber import hill_climber
+from benchmarks.baselines.random_search import random_search
 from src.ga.evolution import evolve
 
-HERE = Path(__file__).resolve().parent  # benchmarks/: the scripts and their results
-PROJECT = HERE.parent                   # rock_climber/: config.yaml, routes/
+PROJECT = Path(__file__).resolve().parents[1]
+SAVED_RUNS = PROJECT / "benchmarks" / "saved_runs"
 SEARCHES = {"ga": evolve, "random": random_search, "hill": hill_climber}
 
 

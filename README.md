@@ -69,7 +69,7 @@ We test the GA against random search and a hill climber on two problems: four fu
 
 | To | Run |
 |---|---|
-| Run every BBOB comparison (30 to 60 min) | `benchmarks/bbob_sweeps.sh` |
+| Run every BBOB comparison (30 to 60 min) | `uv run python -m benchmarks.run_bbob --sweep` |
 | Summarise the BBOB results | `uv run python -m benchmarks.run_bbob --summary ga hill random` |
 | Run the GA on the wall (repeat with `--algo random`) | `uv run python -m benchmarks.run_climber --algo ga --seeds 0-29` |
 | Summarise the wall results | `uv run python -m benchmarks.run_climber --summary` |
@@ -111,7 +111,9 @@ rock_climber/
 │   │   └── climber.py           the Pymunk body: the only file that calls the physics
 │   ├── walls/routes.py      loads the wall
 │   └── video/               picks clips and draws them with pygame
-├── benchmarks/              random search, hill climber, dyno-wall and BBOB runs
+├── benchmarks/              experiment runners and shared settings
+│   ├── baselines/           random search and hill climber
+│   └── saved_runs/          BBOB and dyno-wall measurements and plots
 ├── tests/                   unit tests for the GA, fitness, genome and baselines
 ├── tools/
 │   └── render_climber.py    replays a saved climber as a video

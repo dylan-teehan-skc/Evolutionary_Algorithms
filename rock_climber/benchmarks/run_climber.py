@@ -16,7 +16,7 @@ from pathlib import Path
 
 import yaml
 
-from benchmarks.common import HERE, PROJECT, SEARCHES, best_so_far, parse_seeds
+from benchmarks.common import SAVED_RUNS, PROJECT, SEARCHES, best_so_far, parse_seeds
 from src.controller.genome import GENES
 from src.ga.runner import run
 from src.sim.episode import evaluate, run_episode
@@ -47,17 +47,23 @@ def run_seed(algo, evals, out_dir, seed):
 
 
 def load_runs(out_dir):
-    return {algo: [json.loads(p.read_text()) for p in sorted((out_dir / algo).glob("seed_*.json"))]
-            for algo in SEARCHES if (out_dir / algo).is_dir()}
+    runs = {}
+    for algo in SEARCHES:
+        folder = out_dir / algo
+        if folder.is_dir():
+            paths = sorted(folder.glob("seed_*.json"))
+            runs[algo] = [json.loads(path.read_text()) for path in paths]
+    return runs
 
 
 def summarise(out_dir):
-    from scipy.stats import ranksums  # only the summary needs scipy and matplotlib
-    import matplotlib
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
     runs = load_runs(out_dir)
+    print_statistics(runs)
+    compare_with_ga(runs)
+    plot_convergence(runs, out_dir)
+
+
+def print_statistics(runs):
     print(f"{'algo':8}{'runs':>5}{'best':>8}{'worst':>8}{'mean':>8}{'median':>8}{'std':>8}{'finish':>8}")
     for algo, records in runs.items():
         scores = [r["best_score"] for r in records]
@@ -65,10 +71,21 @@ def summarise(out_dir):
               f"{statistics.median(scores):8.2f}{statistics.stdev(scores) if len(scores) > 1 else 0:8.2f}"
               f"{sum(r['finished'] for r in records) / len(records):8.0%}")
         print(f"{'':8}seeds: {', '.join(str(r['seed']) for r in records)}")
+
+
+def compare_with_ga(runs):
+    from scipy.stats import ranksums
+
     for other in (algo for algo in runs if algo != "ga"):
         if len(runs.get("ga", [])) > 1 and len(runs[other]) > 1:
             statistic, p = ranksums([r["best_score"] for r in runs["ga"]], [r["best_score"] for r in runs[other]])
             print(f"Wilcoxon rank-sum, ga vs {other}: statistic {statistic:.3f}, p = {p:.3g}")
+
+
+def plot_convergence(runs, out_dir):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
 
     figure, axes = plt.subplots(figsize=(8, 5))
     for algo, records in runs.items():
@@ -90,7 +107,7 @@ def main(argv=None):
     parser.add_argument("--seeds", default="0-29", help="e.g. 0-29, or 0-14, or 3,7,9")
     parser.add_argument("--evals", type=int, default=1000, help="evaluation budget per run")
     parser.add_argument("--jobs", type=int, default=os.cpu_count(), help="runs at once, one process each")
-    parser.add_argument("--out", type=Path, default=HERE / "dyno_wall")
+    parser.add_argument("--out", type=Path, default=SAVED_RUNS / "dyno_wall")
     parser.add_argument("--summary", action="store_true", help="summarise the runs already in --out")
     options = parser.parse_args(argv)
     if options.summary:

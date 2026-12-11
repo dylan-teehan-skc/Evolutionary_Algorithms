@@ -32,8 +32,8 @@ The same GA runs on four BBOB functions, which have published results, and on th
 
 **Algorithms.** All three search [0, 1]ᴰ, mapped linearly onto BBOB's box [−5, 5].
 - **GA** (`src/ga/`): population 30, 2 elites, tournament 3, blend crossover, Gaussian mutation (p = 0.15, σ = 0.1). Settings from `config.yaml`, chosen for the climber, not tuned for BBOB. Stops at the budget or at COCO's final target, 10⁻⁸.
-- **Hill climber** (`benchmarks/hill_climber.py`): one genome and the GA's own mutation; the child replaces the parent if not worse.
-- **Random search** (`benchmarks/random_search.py`): every genome uniform random. For each seed it starts from the same 30 genomes as the GA.
+- **Hill climber** (`benchmarks/baselines/hill_climber.py`): one genome and the GA's own mutation; the child replaces the parent if not worse.
+- **Random search** (`benchmarks/baselines/random_search.py`): every genome uniform random. For each seed it starts from the same 30 genomes as the GA.
 
 **Budget and seeds.** 1000 × D evaluations in 10D and 40D (40D is closest to the climber's 36 genes). 30 runs; run *s* uses seed *s* on instance (s mod 15) + 1, so each of the 15 instances of the 2009 archive is used twice.
 
@@ -195,12 +195,12 @@ Two more checks: splitting the GA into one file per operator gave identical resu
 From `rock_climber/`, with Python 3.14.7 and `uv sync` (numpy 2.5.5, scipy 1.18.1, matplotlib 3.11.2, pymunk 7.3.1, pygame-ce 2.5.8, coco-experiment 2.8.4, cocopp 2.9.4):
 
 ```sh
-benchmarks/bbob_sweeps.sh                                       # every BBOB configuration in §3-5 (30-60 min)
+uv run python -m benchmarks.run_bbob --sweep                                       # every BBOB configuration in §3-5 (30-60 min)
 uv run python -m benchmarks.run_bbob --summary ga hill random   # Table 2 and Fig. 1
 uv run python -m benchmarks.run_bbob --summary                  # Table 3
-uv run python -m benchmarks.literature                          # Table 4 (downloads archive data on first use)
-uv run python -m cocopp -o benchmarks/bbob/ppdata benchmarks/bbob/exdata/ga benchmarks/bbob/exdata/random \
-    benchmarks/bbob/exdata/hill bbob/2009/GA_nicolau bbob/2009/RANDOMSEARCH_auger bbob/2009/BIPOP-CMA-ES_hansen
+uv run python -m benchmarks.compare_published                          # Table 4 (downloads archive data on first use)
+uv run python -m cocopp -o benchmarks/saved_runs/bbob/ppdata benchmarks/saved_runs/bbob/exdata/ga benchmarks/saved_runs/bbob/exdata/random \
+    benchmarks/saved_runs/bbob/exdata/hill bbob/2009/GA_nicolau bbob/2009/RANDOMSEARCH_auger bbob/2009/BIPOP-CMA-ES_hansen
 uv run python -m benchmarks.run_climber --algo ga --seeds 0-29  # §8 (likewise --algo random)
 uv run python -m benchmarks.run_climber --summary
 ```
