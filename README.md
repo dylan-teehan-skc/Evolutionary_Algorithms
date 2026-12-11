@@ -33,7 +33,7 @@ From `rock_climber/`:
 |---|---|
 | Run the tests | `uv run python -m unittest` |
 | Watch our best climber | `uv run python tools/render_climber.py results/climbers/best_climber.json best.mp4` |
-| Train a new climber (about 40 min) | `uv run python -m src.train --evals 5000` |
+| Train a new climber (about 40 min) | `uv run python main.py --evals 5000` |
 
 A training run saves its best climber, the full run and a video of each improvement to `results/training/`. Our best climber reaches FINISH with a fitness of 18.58.
 

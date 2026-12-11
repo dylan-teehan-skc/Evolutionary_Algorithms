@@ -1,40 +1,16 @@
-"""Train climbers on the dyno wall: evolve genomes, save the best, and render a video of the improvements.
-
-    uv run python -m src.train --evals 5000               fixed evaluation budget
-    uv run python -m src.train --forever                  run until a file named STOP appears in the output folder
-    uv run python -m src.train --seed-from a.json b.json  saved climbers join generation 0
-    uv run python -m src.train --qd                       MAP-Elites: half the parents come from the best climber per cell
-"""
-import argparse
 import json
 import math
 from functools import partial
 from pathlib import Path
-
-import yaml
 
 from src.controller.genome import GENES
 from src.ga.runner import run
 from src.sim.episode import evaluate, evaluate_qd, run_episode
 from src.video.clips import evenly_spread, improved_generations, next_version
 from src.video.render import write_progression
-from src.walls.routes import load
 
 ROOT = Path(__file__).resolve().parents[1]
 ROUTE_PATH = ROOT / "routes" / "dyno_wall.json"
-
-
-def parse_options(config, argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--evals", type=int, default=config["ga"]["max_evaluations"], help="evaluation budget")
-    parser.add_argument("--forever", action="store_true", help="ignore the budget; stop when STOP appears")
-    parser.add_argument("--output-dir", type=Path, default=ROOT / "results" / "training")
-    parser.add_argument("--workers", type=int, default=config["ga"]["workers"], help="parallel episode processes")
-    parser.add_argument("--seed", type=int, default=config["seed"])
-    parser.add_argument("--seed-from", nargs="+", default=[], help="saved run files whose best genomes join generation 0")
-    parser.add_argument("--qd", action="store_true", help="MAP-Elites archive of (jumps caught, height band) parents")
-    parser.add_argument("--no-video", action="store_true")
-    return parser.parse_args(argv)
 
 
 def write_checkpoint(path, generation, options, route):
@@ -87,10 +63,7 @@ def render_clips(video_path, result, config, route):
     print(f"{len(clips)} clips -> {video_path}")
 
 
-def main(argv=None):
-    config = yaml.safe_load((ROOT / "config.yaml").read_text())
-    options = parse_options(config, argv)
-    route = load(ROUTE_PATH)
+def train(config, route, options):
     options.output_dir.mkdir(parents=True, exist_ok=True)
     stop_file = options.output_dir / "STOP"
     stop_file.unlink(missing_ok=True)
@@ -106,7 +79,3 @@ def main(argv=None):
     save_run(video_path.with_suffix(".json"), result, config, route, options)
     if not options.no_video:
         render_clips(video_path, result, config, route)
-
-
-if __name__ == "__main__":
-    main()
