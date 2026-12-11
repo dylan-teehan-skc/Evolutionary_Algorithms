@@ -1,6 +1,6 @@
 import unittest
 
-from benchmarks.random_search import random_search
+from benchmarks.baselines.random_search import random_search
 from src.ga.runner import run
 
 SETTINGS = {"population_size": 10, "max_evaluations": 45}

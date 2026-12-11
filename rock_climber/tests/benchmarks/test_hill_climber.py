@@ -1,6 +1,6 @@
 import unittest
 
-from benchmarks.hill_climber import hill_climber
+from benchmarks.baselines.hill_climber import hill_climber
 
 SETTINGS = {"population_size": 10, "max_evaluations": 45, "mutation_prob": 0.15, "mutation_sigma": 0.1}
 
