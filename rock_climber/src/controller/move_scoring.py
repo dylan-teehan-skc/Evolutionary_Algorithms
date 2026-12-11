@@ -28,7 +28,7 @@ def move_score(world, style, view, limb, hold_id, pose, supports):
     score += _reach_score(view, limb, target, spec, style)
     score += _strength_score(world, hold, supports, style)
     score += _future_score(world, view, pose, supports, hold_id, style)
-    score += _movement_score(world, view, pose, limb, target, supports, style)
+    score += _movement_score(world, view, pose, limb, hold, target, supports, style)
 
     return score
 
@@ -102,11 +102,11 @@ def _a_hand_reaches(specs, pose, hold):
     )
 
 
-def _movement_score(world, view, pose, limb, target, supports, style):
+def _movement_score(world, view, pose, limb, hold, target, supports, style):
     """Score movement preferences encoded in the genome."""
     score = _limb_preference_score(limb, style)
     score += _revisit_score(view, limb, style)
-    score += _hold_size_score(world.route.holds, target, style)
+    score += _hold_size_score(hold, style)
     score -= style.crossing_penalty * _crosses_partner(view, limb, target, supports)
     score += style.straight_arm_bonus * _support_arm_extension(
         world, view, pose, supports
@@ -134,9 +134,8 @@ def _revisit_score(view, limb, style):
     return -style.revisit_penalty * revisit
 
 
-def _hold_size_score(holds, target, style):
+def _hold_size_score(hold, style):
     """Reward larger holds."""
-    hold = next(hold for hold in holds.values() if hold.id == target)
     size = limit_to_range((hold.radius - 0.03) / 0.04, 0.0, 1.0)
 
     return style.big_hold_weight * size
