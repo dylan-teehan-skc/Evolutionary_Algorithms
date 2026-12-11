@@ -7,7 +7,6 @@ physics:
   solver_iterations: 30
 
 # 70 kg, ~1.75 m adult. Lengths close to Winter (2009) for 1.75 m.
-# Masses: Dempster fractions, Winter (2009) Table 4.1. Torso includes head, forearm hand, shin foot.
 body_proportions:
   torso: {length_m: 0.50, mass_kg: 40.46}  # 0.578
   upper_arm: {length_m: 0.32, mass_kg: 1.96}  # 0.028
@@ -18,10 +17,9 @@ body_proportions:
   hip_offset_m: 0.07
   head_radius_m: 0.1
   foot_radius_m: 0.025
-  reach_fraction: 0.97  # limbs never fully straight
+  reach_fraction: 0.97  #
 
 # Angle to the parent segment; 0 = arms up, legs down, positive = anticlockwise.
-# Forearm and shin limits are to the torso, so a limb can't fold across the body.
 joint_limits_rad:
   right_shoulder: [-2.9, 0.4]
   right_elbow: [0.0, 2.4]
@@ -36,11 +34,10 @@ joint_limits_rad:
   right_shin: [-0.6, 1.2]
   left_shin: [-1.2, 0.6]
 
-# Old 8 kg values x 70/8. Hold strengths in src/walls/routes.py match.
 motors:
   arm_torque_nm: 262.5
   leg_torque_nm: 393.75
-  slack_torque_nm: 26.25  # limb being repositioned
+  slack_torque_nm: 26.25 
   max_speed_rad_per_s: 6.0  # not mass-dependent
 
 contacts:
