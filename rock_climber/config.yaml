@@ -2,24 +2,25 @@ seed: 42
 
 physics:
   gravity_m_per_s2: -9.81
-  control_tick_seconds: 0.016666666666666666  # 60 Hz
+  control_tick_seconds: 0.016666666666666666
   physics_steps_per_tick: 8
   solver_iterations: 30
 
-# 70 kg, ~1.75 m adult. Lengths close to Winter (2009) for 1.75 m.
+# Body dimensions for a 70 kg, 1.75 m adult (Winter, 2009).
 body_proportions:
-  torso: {length_m: 0.50, mass_kg: 40.46}  # 0.578
-  upper_arm: {length_m: 0.32, mass_kg: 1.96}  # 0.028
-  forearm: {length_m: 0.30, mass_kg: 1.54}  # 0.022
-  thigh: {length_m: 0.42, mass_kg: 7.00}  # 0.100
-  shin: {length_m: 0.40, mass_kg: 4.27}  # 0.061
-  shoulder_offset_m: 0.09  # narrow for a 2D side view
+  torso: {length_m: 0.50, mass_kg: 40.46}
+  upper_arm: {length_m: 0.32, mass_kg: 1.96}
+  forearm: {length_m: 0.30, mass_kg: 1.54}
+  thigh: {length_m: 0.42, mass_kg: 7.00}
+  shin: {length_m: 0.40, mass_kg: 4.27}
+
+  shoulder_offset_m: 0.09
   hip_offset_m: 0.07
   head_radius_m: 0.1
   foot_radius_m: 0.025
-  reach_fraction: 0.97  #
+  reach_fraction: 0.97
 
-# Angle to the parent segment; 0 = arms up, legs down, positive = anticlockwise.
+# At zero, arms point up and legs point down. Positive angles turn anticlockwise.
 joint_limits_rad:
   right_shoulder: [-2.9, 0.4]
   right_elbow: [0.0, 2.4]
@@ -37,19 +38,19 @@ joint_limits_rad:
 motors:
   arm_torque_nm: 262.5
   leg_torque_nm: 393.75
-  slack_torque_nm: 26.25 
-  max_speed_rad_per_s: 6.0  # not mass-dependent
+  slack_torque_nm: 26.25
+  max_speed_rad_per_s: 6.0
 
 contacts:
   grip_distance_m: 0.04
   grip_max_speed_m_per_s: 1.0
   overload_substeps_to_break: 6
-  overload_substeps_to_break_catch: 24  # hands absorb a catch over ~0.1 s
+  overload_substeps_to_break_catch: 24
   catch_window_seconds: 0.1
   max_slip_m: 0.03
   regrip_delay_seconds: 0.3
-  foot_friction: 1.0  # ~rubber on rock
-  foot_min_upward_push: 0.5  # within 60 degrees of vertical
+  foot_friction: 1.0
+  foot_min_upward_push: 0.5
 
 episode:
   fall_distance_m: 1.0
@@ -59,7 +60,7 @@ episode:
 fitness:
   checkpoint_hold_seconds: 0.25
   checkpoint_max_speed_m_per_s: 0.3
-  work_for_no_credit_j: 3500.0  # 400 on the 8 kg body, x 70/8
+  work_for_no_credit_j: 3500.0
   breaks_for_no_credit: 3
 
 ga:
